@@ -117,13 +117,29 @@ const Home = () => {
   const [liveEvents, setLiveEvents] = useState([]);
   const [, setEventsLoading] = useState(true);
   const [stats, setStats] = useState({ events: 0, cities: 0, categories: 0, free: 0 });
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterStatus, setNewsletterStatus] = useState('idle');
+
+  const handleNewsletterSubmit = async (event) => {
+    event.preventDefault();
+    setNewsletterStatus('sending');
+    try {
+      await axios.post(`${(import.meta.env.VITE_API_URL || '')}/api/newsletter`, { email: newsletterEmail });
+      setNewsletterStatus('done');
+      setNewsletterEmail('');
+    } catch {
+      setNewsletterStatus('error');
+    }
+  };
 
   useEffect(() => {
     axios
       .get(`${(import.meta.env.VITE_API_URL || '')}/api/events`)
       .then((res) => {
         const all = Array.isArray(res.data) ? res.data : [];
-        setLiveEvents(all.slice(0, 4));
+        // "What's next" only shows events that haven't ended; stats count everything.
+        const now = Date.now();
+        setLiveEvents(all.filter((e) => new Date(e.end_date).getTime() >= now).slice(0, 4));
         setStats({
           events: all.length,
           cities: new Set(all.map((e) => e.city)).size,
@@ -160,7 +176,8 @@ const Home = () => {
     });
 
     return () => revealObserver.disconnect();
-  }, []);
+    // Re-run when events load: the events section (and its .reveal elements) only renders then.
+  }, [liveEvents.length]);
 
   useEffect(() => {
     if (!statsRef.current) return undefined;
@@ -254,7 +271,7 @@ const Home = () => {
                   </div>
 
                   <div className="relative overflow-hidden rounded-[28px] min-h-[380px]">
-                    {liveEvents && liveEvents.length > 0 ? (
+                    {liveEvents.length > 0 && liveEvents[0].image_url ? (
                       <img
                         src={liveEvents[0].image_url}
                         alt="Featured Event"
@@ -439,12 +456,18 @@ const Home = () => {
                   to={`/events/${ev.id}`}
                   className="marquee-card group relative block w-[300px] h-[220px] shrink-0 overflow-hidden rounded-[24px]"
                 >
-                  <img
-                    src={ev.image_url}
-                    alt={ev.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-                  />
+                  {ev.image_url ? (
+                    <img
+                      src={ev.image_url}
+                      alt={ev.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-imperial-green to-charcoal text-6xl font-playfair font-black text-gold">
+                      {ev.title.charAt(0)}
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                   <div className="absolute bottom-4 left-4 right-4">
                     <div className="text-[10px] font-black uppercase tracking-[0.22em] text-gold">{ev.category}</div>
@@ -565,18 +588,29 @@ const Home = () => {
           <p className="text-white mb-12 max-w-xl mx-auto">
             {t('home.newsletter_sub')}
           </p>
-          <form className="flex flex-col sm:flex-row gap-4 max-w-lg mx-auto" onSubmit={(e) => e.preventDefault()}>
-            <input
-              type="email"
-              placeholder="Your email address"
-              className="flex-1 rounded-full bg-white/10 border border-white/20 px-8 py-4 text-white placeholder:text-white/30 focus:outline-none focus:border-gold transition-colors"
-            />
-            <button className="btn-gold rounded-full px-10 py-4 font-black uppercase tracking-widest text-xs">
-              {t('home.newsletter_btn')}
-            </button>
-          </form>
-          <p className="mt-6 text-[10px] uppercase tracking-[0.2em] text-white/30">
-            {t('home.newsletter_note')}
+          {newsletterStatus === 'done' ? (
+            <p className="text-xl font-playfair font-black text-gold">{t('home.newsletter_success')}</p>
+          ) : (
+            <form className="flex flex-col sm:flex-row gap-4 max-w-lg mx-auto" onSubmit={handleNewsletterSubmit}>
+              <input
+                type="email"
+                required
+                value={newsletterEmail}
+                onChange={(e) => setNewsletterEmail(e.target.value)}
+                placeholder={t('home.newsletter_placeholder')}
+                className="flex-1 rounded-full bg-white/10 border border-white/20 px-8 py-4 text-white placeholder:text-white/30 focus:outline-none focus:border-gold transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={newsletterStatus === 'sending'}
+                className="btn-gold rounded-full px-10 py-4 font-black uppercase tracking-widest text-xs disabled:opacity-50"
+              >
+                {t('home.newsletter_btn')}
+              </button>
+            </form>
+          )}
+          <p className={`mt-6 text-[10px] uppercase tracking-[0.2em] ${newsletterStatus === 'error' ? 'text-amber-300' : 'text-white/30'}`}>
+            {newsletterStatus === 'error' ? t('home.newsletter_error') : t('home.newsletter_note')}
           </p>
         </div>
       </section>

@@ -6,6 +6,10 @@
       "destination": "/server/index.js"
     },
     {
+      "source": "/sitemap.xml",
+      "destination": "/server/index.js"
+    },
+    {
       "source": "/assets/(.*)",
       "destination": "/client/assets/$1"
     },

@@ -45,13 +45,22 @@ model Ticket {
   quantity     Int      @default(1)
   total_price  Float
   ticket_code  String   @unique
-  status       String   @default("pending")
+  status       String   @default("pending") // pending | paid | failed
   tx_ref       String?
   created_at   DateTime @default(now())
+  checked_in_at DateTime?
+
+  @@index([event_id, status])
 }
 
 model Admin {
   id       Int    @id @default(autoincrement())
   email    String @unique
   password String
+}
+
+model Subscriber {
+  id         Int      @id @default(autoincrement())
+  email      String   @unique
+  created_at DateTime @default(now())
 }

@@ -39,12 +39,13 @@ npm install
 - Create a `.env` file in the `server` folder (use `.env.example` as a guide).
 - Set your `DATABASE_URL` (PostgreSQL).
 - Set `JWT_SECRET` for authentication.
-- Set Cloudinary credentials for image handling.
+- Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for ticket emails.
+- To create the first admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before seeding. Without them no admin is created. Later admins can sign up at `/admin/signup` with `ADMIN_INVITE_CODE`.
 
 #### Database Migration & Seeding
 ```bash
-npx prisma db push
-npm run seed
+npx prisma db push   # run again whenever prisma/schema.prisma changes
+npm run seed         # optional sample events (safe to re-run)
 ```
 
 #### Run Server
@@ -71,22 +72,42 @@ npm run dev
 ## 📡 API Documentation
 
 ### Public Endpoints
-- `GET /api/events/filter`: Filter events with search, city, category, date_range, and pagination.
-- `GET /api/events/:id`: Get a single event by ID.
+- `GET /api/events`: All approved events.
+- `GET /api/events/filter`: Upcoming approved events with search, city, category, is_free, date_range, sort and pagination (`include_past=true` to include ended events).
+- `GET /api/events/:id`: Get a single approved event by ID.
 - `POST /api/events/submit`: Submit a new event (sets status to pending).
+- `POST /api/tickets/purchase`: Hold seats and start a Chapa checkout.
+- `GET|POST /api/tickets/verify`: Chapa callback / webhook; confirms the payment with Chapa.
+- `GET /api/tickets/:code`: Ticket status for the buyer's confirmation page.
+- `POST /api/newsletter`: Newsletter signup.
 - `GET /sitemap.xml`: Dynamic sitemap for search engines.
 
 ### Admin Endpoints (Requires JWT)
 - `POST /api/admin/login`: Authenticate admin and return JWT.
+- `POST /api/admin/signup`: Create an admin (requires `ADMIN_INVITE_CODE`).
 - `GET /api/admin/events/pending`: Fetch all events awaiting review.
 - `GET /api/admin/events/all`: Fetch all events in the system.
 - `PUT /api/admin/events/:id/approve`: Set event status to "approved".
 - `PUT /api/admin/events/:id/reject`: Set event status to "rejected".
-- `DELETE /api/admin/events/:id`: Permanently delete an event.
+- `PUT /api/admin/events/:id`: Update event details.
+- `DELETE /api/admin/events/:id`: Permanently delete an event (refused if it has paid tickets).
+- `GET /api/admin/tickets/:code`: Look up a ticket at the door.
+- `POST /api/admin/tickets/:code/check-in`: Check a paid ticket in (once).
+- `GET /api/admin/subscribers`: List newsletter subscribers.
+- `DELETE /api/admin/subscribers/:id`: Remove a newsletter subscriber.
+
+Event times are entered and displayed in Addis Ababa time (EAT, UTC+3).
 
 ---
 
 ## 🌍 Deployment
+
+There are two ways to deploy. Pick one:
+
+- **Everything on Vercel:** import the repository with the root directory left as the repo root. The root `vercel.json` builds the client and serves the API from `server/index.js`.
+- **Split deployment:** the frontend on Vercel and the backend on Railway/Render, as below.
+
+Whichever you choose, run `npx prisma db push` against the production database after any schema change.
 
 ### Frontend (Vercel)
 1. Push your code to GitHub.
@@ -99,7 +120,7 @@ npm run dev
 1. Push your code to GitHub.
 2. Connect your repository to Railway/Render.
 3. Set the Root Directory to `server`.
-4. Add all environment variables (DATABASE_URL, JWT_SECRET, etc.).
+4. Add all environment variables (DATABASE_URL, JWT_SECRET, CHAPA_SECRET_KEY, SERVER_URL, FRONTEND_URL, CORS_ORIGINS, etc.).
 5. The `Procfile` will handle the start command.
 6. Deploy.
 

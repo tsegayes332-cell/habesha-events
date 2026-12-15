@@ -15,7 +15,7 @@ const ethMonthsEn = [
 ];
 
 const ethMonthsAm = [
-  'ሚስከረም',
+  'መስከረም',
   'ጥቅምት',
   'ኅዳር',
   'ታሕሳስ',
@@ -39,25 +39,32 @@ export const getEthiopianNewYear = (gregorianYear) => {
   return Date.UTC(gregorianYear, 8, newYearDay);
 };
 
+// Events take place in Ethiopia, so dates and times are always shown in Addis Ababa
+// time (UTC+3, no daylight saving), whatever time zone the visitor's device uses.
+export const EVENT_TIME_ZONE = 'Africa/Addis_Ababa';
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
+
 const parseDate = (value) => {
   if (value instanceof Date) return value;
   return new Date(value);
 };
 
 export const getEthiopianDate = (date = new Date()) => {
-  const parsedDate = parseDate(date);
-  const utcDay = Date.UTC(parsedDate.getFullYear(), parsedDate.getMonth(), parsedDate.getDate());
+  // Shift to EAT and read the UTC fields, so the calendar day is the Addis Ababa day.
+  const eat = new Date(parseDate(date).getTime() + EAT_OFFSET_MS);
+  const gregorianYear = eat.getUTCFullYear();
+  const utcDay = Date.UTC(gregorianYear, eat.getUTCMonth(), eat.getUTCDate());
 
   let ethYear;
   let yearStartUtc;
-  const currentEthNewYear = getEthiopianNewYear(parsedDate.getFullYear());
+  const currentEthNewYear = getEthiopianNewYear(gregorianYear);
 
   if (utcDay >= currentEthNewYear) {
-    ethYear = parsedDate.getFullYear() - 7;
+    ethYear = gregorianYear - 7;
     yearStartUtc = currentEthNewYear;
   } else {
-    ethYear = parsedDate.getFullYear() - 8;
-    yearStartUtc = getEthiopianNewYear(parsedDate.getFullYear() - 1);
+    ethYear = gregorianYear - 8;
+    yearStartUtc = getEthiopianNewYear(gregorianYear - 1);
   }
 
   const dayOffset = Math.floor((utcDay - yearStartUtc) / 86400000);
@@ -107,5 +114,6 @@ export const formatEthiopianTime = (date = new Date(), locale = 'en') => {
     hour: 'numeric',
     minute: 'numeric',
     hour12: !locale?.startsWith('am'),
+    timeZone: EVENT_TIME_ZONE,
   }).format(parsedDate);
 };

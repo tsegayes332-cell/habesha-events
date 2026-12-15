@@ -5,22 +5,319 @@ import axios from 'axios';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { useTranslation } from 'react-i18next';
-import { formatEthiopianDate } from '../utils/ethiopianCalendar';
+import { formatEthiopianDate, formatEthiopianTime } from '../utils/ethiopianCalendar';
 import {
   CalendarDays,
   Check,
   CheckCircle2,
   Clock3,
   ExternalLink,
+  Copy,
+  Download,
   LayoutDashboard,
   LogOut,
+  Mail,
+  Search,
   Shield,
+  Ticket,
   Trash2,
   X,
 } from 'lucide-react';
 import ErrorCard from '../components/ErrorCard';
 
 dayjs.extend(relativeTime);
+
+const API_URL = import.meta.env.VITE_API_URL || '';
+
+const ticketStatusClass = {
+  paid: 'bg-imperial-green/10 text-imperial-green border-imperial-green/20',
+  pending: 'bg-gold/15 text-[#9b6c00] border-gold/30',
+  failed: 'bg-patriot-red/10 text-patriot-red border-patriot-red/20',
+};
+
+// Door check: look up a ticket code and check it in once.
+const TicketCheck = ({ onUnauthorized }) => {
+  const [code, setCode] = useState('');
+  const [ticket, setTicket] = useState(null);
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const { i18n } = useTranslation();
+
+  const request = async (method, path) => {
+    const token = localStorage.getItem('adminToken');
+    if (!token) {
+      onUnauthorized();
+      return null;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await axios({
+        method,
+        url: `${API_URL}${path}`,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setTicket(response.data);
+      return response.data;
+    } catch (err) {
+      const status = err.response?.status;
+      if (status === 401 || status === 403) {
+        onUnauthorized();
+        return null;
+      }
+      if (err.response?.data?.ticket) setTicket(err.response.data.ticket);
+      else if (method === 'get') setTicket(null);
+      setMessage({ ok: false, text: err.response?.data?.error || 'Request failed. Please try again.' });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lookup = (event) => {
+    event.preventDefault();
+    const normalized = code.trim().toUpperCase();
+    if (normalized) request('get', `/api/admin/tickets/${encodeURIComponent(normalized)}`);
+  };
+
+  const checkIn = async () => {
+    const updated = await request('post', `/api/admin/tickets/${encodeURIComponent(ticket.ticket_code)}/check-in`);
+    if (updated) setMessage({ ok: true, text: 'Checked in. Let them in!' });
+  };
+
+  const formatDateTime = (value) =>
+    `${formatEthiopianDate(value, i18n.language)} · ${formatEthiopianTime(value, i18n.language)}`;
+
+  return (
+    <div className="editorial-panel rounded-[30px] p-6 md:p-8 space-y-8">
+      <form onSubmit={lookup} className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
+          <input
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="Ticket code, e.g. HE-AB12CD34EF"
+            className="habesha-input w-full pl-12 py-4 text-base font-mono uppercase"
+          />
+        </div>
+        <button type="submit" disabled={busy || !code.trim()} className="btn-primary rounded-2xl px-8 py-4 disabled:opacity-40">
+          {busy ? 'Checking...' : 'Look up'}
+        </button>
+      </form>
+
+      {message && (
+        <p className={`text-sm font-bold ${message.ok ? 'text-imperial-green' : 'text-patriot-red'}`}>
+          {message.text}
+        </p>
+      )}
+
+      {ticket && (
+        <div className="rounded-[24px] border border-imperial-green/10 bg-white p-6 space-y-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-xl font-black text-charcoal">{ticket.ticket_code}</span>
+            <span className={`inline-flex rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] ${ticketStatusClass[ticket.status] || ticketStatusClass.pending}`}>
+              {ticket.status}
+            </span>
+            {ticket.checked_in_at && (
+              <span className="inline-flex rounded-full border border-charcoal/15 bg-charcoal/5 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-charcoal/70">
+                Checked in {formatDateTime(ticket.checked_in_at)}
+              </span>
+            )}
+          </div>
+
+          {ticket.event && (
+            <div>
+              <div className="text-2xl font-playfair font-black text-imperial-green">{ticket.event.title}</div>
+              <div className="mt-1 text-sm font-semibold text-charcoal/55">
+                {formatDateTime(ticket.event.start_date)} · {ticket.event.location_name}, {ticket.event.city}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2 text-sm text-charcoal/70">
+            <div><span className="font-black text-charcoal">Buyer:</span> {ticket.buyer_name}</div>
+            <div><span className="font-black text-charcoal">Quantity:</span> {ticket.quantity}</div>
+            <div><span className="font-black text-charcoal">Email:</span> {ticket.buyer_email}</div>
+            <div><span className="font-black text-charcoal">Phone:</span> {ticket.buyer_phone}</div>
+            <div><span className="font-black text-charcoal">Total:</span> ETB {ticket.total_price}</div>
+          </div>
+
+          {ticket.status === 'paid' && !ticket.checked_in_at && (
+            <button
+              onClick={checkIn}
+              disabled={busy}
+              className="inline-flex items-center gap-2 rounded-2xl bg-imperial-green px-6 py-3 text-xs font-black uppercase tracking-[0.18em] text-white shadow-imperial disabled:opacity-40"
+            >
+              <Check className="w-4 h-4" />
+              <span>Check in {ticket.quantity > 1 ? `(${ticket.quantity} people)` : ''}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Excel and Sheets run cells starting with these characters as formulas.
+const csvCell = (value) => {
+  const text = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+// Newsletter subscribers: list, copy, export, remove.
+const SubscribersPanel = ({ onUnauthorized }) => {
+  const [subscribers, setSubscribers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(null);
+  const [copyNote, setCopyNote] = useState('');
+  const { i18n } = useTranslation();
+
+  const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem('adminToken')}` });
+
+  const loadSubscribers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await axios.get(`${API_URL}/api/admin/subscribers`, { headers: authHeaders() });
+      setSubscribers(Array.isArray(response.data) ? response.data : []);
+      setError('');
+    } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        onUnauthorized();
+        return;
+      }
+      setError('Failed to load subscribers. Please check your connection.');
+    } finally {
+      setLoading(false);
+    }
+  }, [onUnauthorized]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadSubscribers();
+  }, [loadSubscribers]);
+
+  const removeSubscriber = async (subscriber) => {
+    if (!window.confirm(`Remove ${subscriber.email} from the newsletter list?`)) return;
+    setRemoving(subscriber.id);
+    try {
+      await axios.delete(`${API_URL}/api/admin/subscribers/${subscriber.id}`, { headers: authHeaders() });
+      setSubscribers((list) => list.filter((item) => item.id !== subscriber.id));
+    } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        onUnauthorized();
+        return;
+      }
+      window.alert(err.response?.data?.error || 'Failed to remove subscriber. Please try again.');
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const copyEmails = async () => {
+    try {
+      await navigator.clipboard.writeText(subscribers.map((item) => item.email).join(', '));
+      setCopyNote('Copied');
+    } catch {
+      setCopyNote('Copy failed');
+    }
+    setTimeout(() => setCopyNote(''), 2000);
+  };
+
+  const downloadCsv = () => {
+    const rows = [
+      ['email', 'subscribed_at'],
+      ...subscribers.map((item) => [item.email, new Date(item.created_at).toISOString()]),
+    ];
+    const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `newsletter-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) {
+    return <div className="editorial-panel h-40 skeleton-pulse rounded-[28px]" />;
+  }
+  if (error) {
+    return <ErrorCard message={error} onRetry={loadSubscribers} />;
+  }
+
+  return (
+    <div className="editorial-panel overflow-hidden rounded-[30px]">
+      <div className="flex flex-col gap-4 border-b border-imperial-green/10 p-6 md:flex-row md:items-center md:justify-between">
+        <div className="text-sm font-semibold text-charcoal/60">
+          <span className="text-2xl font-playfair font-black text-imperial-green">{subscribers.length}</span>{' '}
+          {subscribers.length === 1 ? 'subscriber' : 'subscribers'}
+        </div>
+        {subscribers.length > 0 && (
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={copyEmails}
+              className="inline-flex items-center gap-2 rounded-2xl border border-imperial-green/15 bg-white px-4 py-3 text-[11px] font-black uppercase tracking-[0.18em] text-imperial-green"
+            >
+              <Copy className="w-4 h-4" />
+              <span>{copyNote || 'Copy emails'}</span>
+            </button>
+            <button
+              onClick={downloadCsv}
+              className="inline-flex items-center gap-2 rounded-2xl bg-imperial-green px-4 py-3 text-[11px] font-black uppercase tracking-[0.18em] text-white shadow-imperial"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download CSV</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {subscribers.length === 0 ? (
+        <div className="px-6 py-16 text-center">
+          <Mail className="mx-auto w-10 h-10 text-gold" />
+          <h2 className="mt-5 text-3xl font-playfair font-black italic text-gold">No subscribers yet</h2>
+          <p className="mt-3 text-sm text-charcoal/55">
+            People who sign up with the newsletter form on the home page will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto no-scrollbar">
+          <table className="w-full min-w-[560px] text-left">
+            <thead className="border-b border-imperial-green/10 bg-imperial-green/4">
+              <tr className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <th className="px-6 py-4">Email</th>
+                <th className="px-6 py-4">Signed up</th>
+                <th className="px-6 py-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-imperial-green/8">
+              {subscribers.map((subscriber) => (
+                <tr key={subscriber.id} className="hover:bg-imperial-green/3 transition-colors">
+                  <td className="px-6 py-4 text-sm font-semibold text-charcoal break-all">{subscriber.email}</td>
+                  <td className="px-6 py-4 text-sm text-charcoal/55">
+                    {formatEthiopianDate(subscriber.created_at, i18n.language)}
+                    <span className="ml-2 text-charcoal/40">({dayjs(subscriber.created_at).fromNow()})</span>
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    <button
+                      onClick={() => removeSubscriber(subscriber)}
+                      disabled={removing === subscriber.id}
+                      className="inline-flex items-center gap-2 rounded-2xl border border-patriot-red/15 bg-white px-4 py-2 text-[11px] font-black uppercase tracking-[0.18em] text-patriot-red disabled:opacity-40"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>{removing === subscriber.id ? 'Removing...' : 'Remove'}</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('pending');
@@ -32,17 +329,21 @@ const AdminDashboard = () => {
   const { i18n } = useTranslation();
 
   const fetchEvents = useCallback(async () => {
-    setLoading(true);
     const token = localStorage.getItem('adminToken');
 
     if (!token) {
       navigate('/admin/login');
       return;
     }
+    if (activeTab === 'tickets' || activeTab === 'subscribers') {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
 
     try {
       const endpoint = activeTab === 'pending' ? '/api/admin/events/pending' : '/api/admin/events/all';
-      const response = await axios.get(`${(import.meta.env.VITE_API_URL || '')}${endpoint}`, {
+      const response = await axios.get(`${API_URL}${endpoint}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setEvents(Array.isArray(response.data) ? response.data : []);
@@ -64,10 +365,10 @@ const AdminDashboard = () => {
     fetchEvents();
   }, [fetchEvents]);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     localStorage.removeItem('adminToken');
     navigate('/admin/login');
-  };
+  }, [navigate]);
 
   const handleAction = async (id, action) => {
     const token = localStorage.getItem('adminToken');
@@ -84,19 +385,23 @@ const AdminDashboard = () => {
     setActionLoading(id);
     try {
       if (action === 'delete') {
-        await axios.delete(`${(import.meta.env.VITE_API_URL || '')}/api/admin/events/${id}`, {
+        await axios.delete(`${API_URL}/api/admin/events/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
       } else {
         await axios.put(
-          `${(import.meta.env.VITE_API_URL || '')}/api/admin/events/${id}/${action}`,
+          `${API_URL}/api/admin/events/${id}/${action}`,
           {},
           { headers: { Authorization: `Bearer ${token}` } }
         );
       }
       await fetchEvents();
-    } catch {
-      window.alert(`Failed to ${action} event. Please try again.`);
+    } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        handleLogout();
+        return;
+      }
+      window.alert(err.response?.data?.error || `Failed to ${action} event. Please try again.`);
     } finally {
       setActionLoading(null);
     }
@@ -149,15 +454,16 @@ const AdminDashboard = () => {
           <div>
             <div className="section-kicker">Admin dashboard</div>
             <h1 className="mt-5 text-5xl md:text-7xl font-playfair font-black text-gold leading-[0.96]">
+              {activeTab === 'tickets' ? 'Door Check' : activeTab === 'subscribers' ? 'Newsletter' : 'Event Review'}
             </h1>
             <div className="mt-4 h-1 w-28 rounded-full bg-gold" />
           </div>
 
-          <div className="editorial-panel rounded-[24px] p-2 w-full max-w-md">
-            <div className="grid grid-cols-2 gap-2">
+          <div className="editorial-panel rounded-[24px] p-2 w-full max-w-2xl">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 onClick={() => setActiveTab('pending')}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-xs font-black uppercase tracking-[0.18em] transition-all ${activeTab === 'pending'
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'pending'
                     ? 'bg-gold text-charcoal shadow-gold'
                     : 'text-charcoal/60 hover:bg-imperial-green/5 hover:text-imperial-green'
                   }`}
@@ -172,7 +478,7 @@ const AdminDashboard = () => {
               </button>
               <button
                 onClick={() => setActiveTab('all')}
-                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-xs font-black uppercase tracking-[0.18em] transition-all ${activeTab === 'all'
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'all'
                     ? 'bg-imperial-green text-white shadow-imperial'
                     : 'text-charcoal/60 hover:bg-imperial-green/5 hover:text-imperial-green'
                   }`}
@@ -180,11 +486,35 @@ const AdminDashboard = () => {
                 <CalendarDays className="w-4 h-4" />
                 <span>History</span>
               </button>
+              <button
+                onClick={() => setActiveTab('tickets')}
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'tickets'
+                    ? 'bg-patriot-red text-white shadow-lg'
+                    : 'text-charcoal/60 hover:bg-imperial-green/5 hover:text-imperial-green'
+                  }`}
+              >
+                <Ticket className="w-4 h-4" />
+                <span>Tickets</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('subscribers')}
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'subscribers'
+                    ? 'bg-charcoal text-white shadow-lg'
+                    : 'text-charcoal/60 hover:bg-imperial-green/5 hover:text-imperial-green'
+                  }`}
+              >
+                <Mail className="w-4 h-4" />
+                <span>Newsletter</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {loading ? (
+        {activeTab === 'tickets' ? (
+          <TicketCheck onUnauthorized={handleLogout} />
+        ) : activeTab === 'subscribers' ? (
+          <SubscribersPanel onUnauthorized={handleLogout} />
+        ) : loading ? (
           <div className="grid gap-6">
             {[1, 2, 3].map((item) => (
               <div key={item} className="editorial-panel h-40 skeleton-pulse rounded-[28px]" />

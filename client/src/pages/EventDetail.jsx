@@ -42,13 +42,17 @@ const EventDetail = () => {
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState(null);
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
     const fetchEvent = async () => {
       try {
-        const response = await axios.get(`${(import.meta.env.VITE_API_URL || '')}/api/events/${id}`);
+        // Admins previewing a pending event from the dashboard send their token.
+        const token = localStorage.getItem('adminToken');
+        const response = await axios.get(`${(import.meta.env.VITE_API_URL || '')}/api/events/${id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
         setEvent(response.data);
         setLoading(false);
       } catch (err) {
@@ -62,7 +66,7 @@ const EventDetail = () => {
 
   if (loading) return <div className="py-32 flex justify-center"><LoadingSpinner /></div>;
   if (error) return <div className="text-center py-32 text-ethiopian-red font-playfair text-3xl font-black">{error}</div>;
-  if (!event) return <div className="text-center py-32 text-cream/50 font-playfair text-3xl font-black">Event not found</div>;
+  if (!event) return <div className="text-center py-32 text-charcoal/50 font-playfair text-3xl font-black">Event not found</div>;
 
   const currentUrl = window.location.href;
   const encodedTitle = encodeURIComponent(event.title);
@@ -76,11 +80,18 @@ const EventDetail = () => {
   const formatGCalDate = (date) => new Date(date).toISOString().replace(/-|:|\.\d\d\d/g, '');
   const gCalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodedTitle}&dates=${formatGCalDate(event.start_date)}/${formatGCalDate(event.end_date)}&details=${encodeURIComponent(event.description)}&location=${encodeURIComponent(`${event.location_name}, ${event.city}`)}`;
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(currentUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(currentUrl);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+    setTimeout(() => setCopyState(null), 2000);
   };
+
+  const hasOnlineTickets = !event.is_free && event.ticket_price > 0;
+  const isSoldOut = hasOnlineTickets && event.ticket_capacity && event.tickets_sold >= event.ticket_capacity;
 
   return (
     <div className="bg-habesha-white min-h-screen" style={wovenStyle}>
@@ -113,7 +124,7 @@ const EventDetail = () => {
             
             <div className="flex flex-wrap items-center gap-3">
               <span className="bg-patriot-red text-white px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg">
-                {t(`data.categories.${event.category}`) || event.category}
+                {t(`data.categories.${event.category}`, { defaultValue: event.category })}
               </span>
               <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg ${
                 event.is_free ? 'bg-imperial-green text-white' : 'bg-gold text-white'
@@ -176,8 +187,10 @@ const EventDetail = () => {
                 onClick={handleCopyLink}
                 className="flex items-center space-x-3 px-8 py-4 border-2 border-imperial-green/20 rounded-button font-black text-imperial-green hover:bg-imperial-green hover:text-white transition-all text-[10px] uppercase tracking-widest"
               >
-                {copied ? <Check className="w-5 h-5 text-forest" /> : <Share2 className="w-5 h-5" />}
-                <span>{copied ? 'Link Secured' : t('event.share')}</span>
+                {copyState === 'copied' ? <Check className="w-5 h-5" /> : <Share2 className="w-5 h-5" />}
+                <span>
+                  {copyState === 'copied' ? t('event.link_copied') : copyState === 'failed' ? t('event.copy_failed') : t('event.share')}
+                </span>
               </button>
               <a 
                 href={gCalUrl}
@@ -225,7 +238,7 @@ const EventDetail = () => {
                 <div className="space-y-1">
                   <h4 className="text-[10px] font-black text-imperial-green/40 uppercase tracking-[0.2em]">{t('event.location')}</h4>
                   <p className="font-playfair font-black text-xl text-charcoal leading-tight">{event.location_name}</p>
-                  <p className="text-charcoal/40 font-black text-[10px] uppercase tracking-widest">{t(`data.cities.${event.city}`) || event.city}, Ethiopia</p>
+                  <p className="text-charcoal/40 font-black text-[10px] uppercase tracking-widest">{t(`data.cities.${event.city}`, { defaultValue: event.city })}, Ethiopia</p>
                 </div>
               </div>
             </div>
@@ -234,7 +247,7 @@ const EventDetail = () => {
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-black text-imperial-green/40 uppercase tracking-[0.2em]">{t('browse.price')}</span>
                 <span className="text-3xl font-playfair font-black text-imperial-green">
-                  {event.is_free ? t('event.free') : (event.ticket_price ? `ETB ${event.ticket_price}` : 'EXCLUSIVE')}
+                  {event.is_free ? t('event.free') : (event.ticket_price ? `ETB ${event.ticket_price}` : t('eventcard.ticketed'))}
                 </span>
               </div>
               
@@ -242,31 +255,33 @@ const EventDetail = () => {
                 <div className="w-full flex items-center justify-center space-x-3 py-5 rounded-button font-black bg-charcoal/5 text-charcoal/50 border border-charcoal/10 uppercase tracking-widest text-xs">
                   <span>{t('event.ended_message')}</span>
                 </div>
-              ) : event.is_free ? (
-                event.ticket_url ? (
-                  <a 
-                    href={event.ticket_url} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="btn-primary w-full flex items-center justify-center space-x-3 text-lg"
-                  >
-                    <Ticket className="w-6 h-6" />
-                    <span>{t('event.get_tickets')}</span>
-                  </a>
-                ) : (
-                  <div className="w-full flex items-center justify-center space-x-3 py-5 rounded-button font-black bg-imperial-green/5 text-imperial-green border border-imperial-green/10 uppercase tracking-widest text-xs">
-                    <Check className="w-5 h-5" />
-                    <span>{t('event.get_tickets')}</span>
-                  </div>
-                )
-              ) : (
-                <Link 
+              ) : isSoldOut ? (
+                <div className="w-full flex items-center justify-center space-x-3 py-5 rounded-button font-black bg-patriot-red/5 text-patriot-red border border-patriot-red/10 uppercase tracking-widest text-xs">
+                  <span>{t('purchase.sold_out')}</span>
+                </div>
+              ) : hasOnlineTickets ? (
+                <Link
                   to={`/events/${event.id}/purchase`}
                   className="btn-primary w-full flex items-center justify-center space-x-3 text-lg font-playfair"
                 >
                   <Ticket className="w-6 h-6" />
                   <span>{t('event.get_tickets')}</span>
                 </Link>
+              ) : event.ticket_url ? (
+                <a
+                  href={event.ticket_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary w-full flex items-center justify-center space-x-3 text-lg"
+                >
+                  <Ticket className="w-6 h-6" />
+                  <span>{event.is_free ? t('event.get_tickets') : t('event.tickets_from_organizer')}</span>
+                </a>
+              ) : (
+                <div className="w-full flex items-center justify-center space-x-3 py-5 rounded-button font-black bg-imperial-green/5 text-imperial-green border border-imperial-green/10 uppercase tracking-widest text-xs text-center px-4">
+                  <Check className="w-5 h-5 flex-shrink-0" />
+                  <span>{event.is_free ? t('event.free_entry') : t('event.tickets_from_organizer')}</span>
+                </div>
               )}
             </div>
           </div>

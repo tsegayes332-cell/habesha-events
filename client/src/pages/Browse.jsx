@@ -55,7 +55,7 @@ const FilterPanel = ({ searchParams, updateFilters, clearFilters, closeMobile })
           {cities.map((city) => (
             <button
               key={city}
-              onClick={() => updateFilters({ city, page: 1 })}
+              onClick={() => updateFilters({ city })}
               className={`rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-[0.18em] transition-all ${(searchParams.get('city') === city || (!searchParams.get('city') && city === 'All Cities'))
                   ? 'bg-imperial-green text-white shadow-imperial'
                   : 'bg-habesha-white text-charcoal/60 border border-imperial-green/10'
@@ -76,7 +76,7 @@ const FilterPanel = ({ searchParams, updateFilters, clearFilters, closeMobile })
           {categories.map((category) => (
             <button
               key={category}
-              onClick={() => updateFilters({ category, page: 1 })}
+              onClick={() => updateFilters({ category })}
               className={`rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-[0.18em] transition-all ${(searchParams.get('category') === category || (!searchParams.get('category') && category === 'All Categories'))
                   ? 'bg-patriot-red text-white shadow-lg'
                   : 'bg-habesha-white text-charcoal/60 border border-imperial-green/10'
@@ -97,7 +97,7 @@ const FilterPanel = ({ searchParams, updateFilters, clearFilters, closeMobile })
           {ranges.map((range) => (
             <button
               key={range}
-              onClick={() => updateFilters({ date_range: searchParams.get('date_range') === range ? '' : range, page: 1 })}
+              onClick={() => updateFilters({ date_range: searchParams.get('date_range') === range ? '' : range })}
               className={`w-full rounded-2xl px-4 py-3 text-left text-[10px] font-black uppercase tracking-[0.18em] transition-all ${searchParams.get('date_range') === range
                   ? 'bg-gold text-white shadow-gold'
                   : 'bg-habesha-white text-charcoal/60 border border-imperial-green/10'
@@ -122,7 +122,7 @@ const FilterPanel = ({ searchParams, updateFilters, clearFilters, closeMobile })
           ].map((option) => (
             <button
               key={option.labelKey}
-              onClick={() => updateFilters({ is_free: option.value, page: 1 })}
+              onClick={() => updateFilters({ is_free: option.value })}
               className={`rounded-2xl px-4 py-3 text-[10px] font-black uppercase tracking-[0.18em] transition-all ${(searchParams.get('is_free') || '') === option.value
                   ? 'bg-charcoal text-white'
                   : 'bg-habesha-white text-charcoal/60 border border-imperial-green/10'
@@ -223,6 +223,7 @@ const Browse = () => {
   const updateFilters = (newFilters) => {
     const current = Object.fromEntries(searchParams.entries());
     const updated = { ...current, ...newFilters };
+    delete updated.page; // paging lives in component state, not the URL
 
     Object.keys(updated).forEach((key) => {
       if (!updated[key] || updated[key] === 'All Cities' || updated[key] === 'All Categories') {
@@ -330,7 +331,7 @@ const Browse = () => {
                 {['Music', 'Food', 'Culture', 'Art'].map((item) => (
                   <button
                     key={item}
-                    onClick={() => updateFilters({ category: item, page: 1 })}
+                    onClick={() => updateFilters({ category: item })}
                     className={`rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-[0.18em] transition-all ${searchParams.get('category') === item
                         ? 'bg-patriot-red text-white'
                         : 'bg-white border border-imperial-green/10 text-imperial-green'
@@ -345,7 +346,7 @@ const Browse = () => {
                 <span>{t('browse.showing', { shown: events.length, total })}</span>
                 <select
                   value={sort}
-                  onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })}
+                  onChange={(event) => updateFilters({ sort: event.target.value })}
                   className="bg-transparent text-imperial-green focus:outline-none"
                 >
                   <option value="soonest">{t('browse.soonest')}</option>

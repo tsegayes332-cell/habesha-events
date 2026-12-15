@@ -30,7 +30,7 @@ class ErrorBoundary extends React.Component {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <button 
                 onClick={() => window.location.reload()}
-                className="w-full sm:w-auto px-8 py-3 bg-primary-600 text-white rounded-2xl font-bold hover:bg-primary-700 transition-all flex items-center justify-center space-x-2 shadow-lg shadow-primary-500/20"
+                className="w-full sm:w-auto px-8 py-3 bg-imperial-green text-white rounded-2xl font-bold hover:bg-imperial-green/90 transition-all flex items-center justify-center space-x-2 shadow-imperial"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Try Again</span>

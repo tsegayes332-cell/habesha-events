@@ -99,7 +99,7 @@ const AdminLogin = () => {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     required
-                    placeholder="admin@habeshaevents.com"
+                    placeholder="you@example.com"
                     className="habesha-input w-full pl-12 py-4 text-base"
                   />
                 </div>

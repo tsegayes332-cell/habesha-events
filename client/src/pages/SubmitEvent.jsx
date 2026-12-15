@@ -5,6 +5,11 @@ import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { Upload, CheckCircle, AlertCircle, Loader2, X } from 'lucide-react';
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+const FieldError = ({ message }) =>
+  message ? <p className="text-patriot-red text-[10px] font-black uppercase tracking-widest">{message}</p> : null;
+
 const categories = ['Music', 'Tech', 'Sports', 'Culture', 'Food', 'Business', 'Art', 'Education'];
 const cities = ['Addis Ababa', 'Dire Dawa', 'Mekelle', 'Gondar', 'Bahir Dar', 'Hawassa', 'Adama', 'Jimma', 'Dessie', 'Shashemene', 'Arba Minch', 'Hosaena', 'Sodo', 'Harar', 'Jijiga', 'Assosa', 'Gambela', 'Semera'];
 
@@ -30,6 +35,7 @@ const SubmitEvent = () => {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const { t } = useTranslation();
@@ -57,6 +63,9 @@ const SubmitEvent = () => {
     if (!formData.city) newErrors.city = 'City is required';
     if (!formData.location_name) newErrors.location_name = 'Location name is required';
     if (!formData.start_date) newErrors.start_date = 'Start date is required';
+    if (formData.start_date && formData.end_date && formData.end_date < formData.start_date) {
+      newErrors.end_date = 'End date must be after the start date';
+    }
     if (!formData.organizer_name) newErrors.organizer_name = 'Organizer name is required';
     if (!formData.organizer_email) {
       newErrors.organizer_email = 'Organizer email is required';
@@ -64,40 +73,61 @@ const SubmitEvent = () => {
       newErrors.organizer_email = 'Invalid email address';
     }
 
-    if (!formData.is_free && !formData.ticket_price) {
-      newErrors.ticket_price = 'Ticket price is required for paid events';
+    if (!formData.is_free) {
+      if (formData.ticket_price !== '' && !(Number(formData.ticket_price) > 0)) {
+        newErrors.ticket_price = 'Ticket price must be more than 0';
+      } else if (!formData.ticket_price && !formData.ticket_url) {
+        newErrors.ticket_price = 'Add a ticket price, or a ticket link below';
+      }
+      if (formData.ticket_capacity !== '' && !(Number.isInteger(Number(formData.ticket_capacity)) && Number(formData.ticket_capacity) > 0)) {
+        newErrors.ticket_capacity = 'Capacity must be a whole number above 0';
+      }
+    }
+    if (formData.ticket_url && !/^https?:\/\/\S+$/i.test(formData.ticket_url)) {
+      newErrors.ticket_url = 'Link must start with http:// or https://';
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
+  const handleImageUpload = (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = ''; // lets the same file be chosen again after removing it
     if (!file) return;
 
     const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
     const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
     if (!cloudName || !uploadPreset) {
-      setSubmitError('Image upload is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      setUploadError('Image upload is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setUploadError('Please choose an image file.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError('Image must be smaller than 10MB.');
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Image size must be less than 2MB');
-      return;
-    }
+    setUploadError('');
+    setUploadProgress(0);
+    setUploading(true);
 
-    // Create an image object to compress
+    const objectUrl = URL.createObjectURL(file);
     const img = new Image();
-    img.src = URL.createObjectURL(file);
+
     img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+
       // Resize to max 1200px width/height
       const MAX_SIZE = 1200;
       let width = img.width;
       let height = img.height;
-      
+
       if (width > height && width > MAX_SIZE) {
         height *= MAX_SIZE / width;
         width = MAX_SIZE;
@@ -105,42 +135,49 @@ const SubmitEvent = () => {
         width *= MAX_SIZE / height;
         height = MAX_SIZE;
       }
-      
+
       const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      
+      canvas.width = Math.round(width);
+      canvas.height = Math.round(height);
+
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, width, height);
-      
-      // Compress to WebP or JPEG
+      // JPEG has no transparency: paint white first so transparent PNGs don't turn black
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
       const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
-      
+
       const cloudinaryData = new FormData();
       cloudinaryData.append('file', compressedDataUrl);
       cloudinaryData.append('upload_preset', uploadPreset);
 
       axios.post(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, cloudinaryData, {
         onUploadProgress: (progressEvent) => {
-          const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          setUploadProgress(progress);
+          if (progressEvent.total) {
+            setUploadProgress(Math.round((progressEvent.loaded * 100) / progressEvent.total));
+          }
         },
       })
       .then(response => {
         setFormData(prev => ({ ...prev, image_url: response.data.secure_url }));
-        setUploading(false);
       })
       .catch(err => {
-        console.error('Upload error details:', JSON.stringify(err.response?.data || err, null, 2));
-        setSubmitError('Failed to upload image. Please try again.');
+        console.error('Upload error details:', JSON.stringify(err.response?.data || err.message, null, 2));
+        setUploadError('Failed to upload image. Please try again.');
+      })
+      .finally(() => {
         setUploading(false);
       });
     };
-    
+
     img.onerror = () => {
-      setSubmitError('Failed to read image file. Please try again.');
+      URL.revokeObjectURL(objectUrl);
+      setUploadError('Failed to read image file. Please try again.');
       setUploading(false);
     };
+
+    img.src = objectUrl;
   };
 
   const handleSubmit = async (e) => {
@@ -304,6 +341,7 @@ const SubmitEvent = () => {
                         <option value="">{t('browse.category')}</option>
                         {categories.map(c => <option key={c} value={c} className="bg-white text-charcoal">{c}</option>)}
                       </select>
+                      <FieldError message={errors.category} />
                     </div>
                     <div className="space-y-2">
                       <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.price_model')}</label>
@@ -336,8 +374,11 @@ const SubmitEvent = () => {
                           value={formData.ticket_price}
                           onChange={handleChange}
                           placeholder="0"
+                          min="1"
+                          step="any"
                           className="habesha-input w-full"
                         />
+                        <FieldError message={errors.ticket_price} />
                       </div>
                       <div className="space-y-2">
                         <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">Max Sanctuary Capacity</label>
@@ -347,11 +388,28 @@ const SubmitEvent = () => {
                           value={formData.ticket_capacity}
                           onChange={handleChange}
                           placeholder="Infinite"
+                          min="1"
+                          step="1"
                           className="habesha-input w-full"
                         />
+                        <FieldError message={errors.ticket_capacity} />
                       </div>
                     </div>
                   )}
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.ticket_url')}</label>
+                    <input
+                      type="url"
+                      name="ticket_url"
+                      value={formData.ticket_url}
+                      onChange={handleChange}
+                      placeholder="https://"
+                      className={`habesha-input w-full ${errors.ticket_url ? 'border-patriot-red focus:border-patriot-red' : ''}`}
+                    />
+                    <p className="text-charcoal/40 text-[10px] font-black uppercase tracking-widest">{t('submit.ticket_url_hint')}</p>
+                    <FieldError message={errors.ticket_url} />
+                  </div>
                 </div>
               </div>
 
@@ -369,20 +427,25 @@ const SubmitEvent = () => {
                       <option value="">{t('submit.city')}</option>
                       {cities.map(c => <option key={c} value={c} className="bg-white text-charcoal">{c}</option>)}
                     </select>
+                    <FieldError message={errors.city} />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.location_name')}</label>
                     <input type="text" name="location_name" value={formData.location_name} onChange={handleChange} placeholder="Millennium Hall" className="habesha-input w-full" />
+                    <FieldError message={errors.location_name} />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.start_date')}</label>
                     <input type="datetime-local" name="start_date" value={formData.start_date} onChange={handleChange} className="habesha-input w-full" />
+                    <FieldError message={errors.start_date} />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.end_date')}</label>
-                    <input type="datetime-local" name="end_date" value={formData.end_date} onChange={handleChange} className="habesha-input w-full" />
+                    <input type="datetime-local" name="end_date" value={formData.end_date} onChange={handleChange} min={formData.start_date || undefined} className="habesha-input w-full" />
+                    <FieldError message={errors.end_date} />
                   </div>
                 </div>
+                <p className="text-charcoal/50 text-xs font-semibold">{t('submit.time_hint')}</p>
               </div>
 
               {/* Media */}
@@ -401,7 +464,7 @@ const SubmitEvent = () => {
                            <button 
                             type="button" 
                             onClick={() => setFormData(prev => ({ ...prev, image_url: '' }))}
-                            className="absolute top-4 right-4 bg-espresso/80 text-gold p-3 rounded-full border border-gold/40 backdrop-blur-md"
+                            className="absolute top-4 right-4 bg-charcoal/80 text-gold p-3 rounded-full border border-gold/40 backdrop-blur-md"
                            >
                             <X className="w-5 h-5" />
                            </button>
@@ -420,10 +483,16 @@ const SubmitEvent = () => {
                               <p className="text-charcoal font-black text-[10px] uppercase tracking-widest">{t('submit.upload_prompt')}</p>
                               <p className="text-charcoal/20 text-xs font-black uppercase">{t('submit.upload_hint')}</p>
                            </div>
-                           <input type="file" className="hidden" accept="image/*" onChange={handleImageUpload} disabled={uploading} />
+                           <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} disabled={uploading} />
                         </label>
                       )}
                    </div>
+                   {uploadError && (
+                     <p className="flex items-center gap-2 text-patriot-red text-xs font-bold">
+                       <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                       <span>{uploadError}</span>
+                     </p>
+                   )}
                 </div>
               </div>
 
@@ -438,10 +507,12 @@ const SubmitEvent = () => {
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_name')}</label>
                     <input type="text" name="organizer_name" value={formData.organizer_name} onChange={handleChange} placeholder="Your Name or Org" className="habesha-input w-full" />
+                    <FieldError message={errors.organizer_name} />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_email')}</label>
                     <input type="email" name="organizer_email" value={formData.organizer_email} onChange={handleChange} placeholder="spirit@host.com" className="habesha-input w-full" />
+                    <FieldError message={errors.organizer_email} />
                   </div>
                 </div>
               </div>

@@ -116,7 +116,10 @@ i18n
             spotlight_btn: 'Discover the Soul',
             newsletter_kicker: 'Stay in the loop',
             newsletter_heading: 'Never miss a moment of the culture.',
-            newsletter_sub: 'Join 15,000+ people receiving curated weekly drops of the best events, hidden spots, and cultural stories in Ethiopia.',
+            newsletter_sub: 'Get curated weekly drops of the best events, hidden spots, and cultural stories in Ethiopia.',
+            newsletter_placeholder: 'Your email address',
+            newsletter_success: "You're on the list!",
+            newsletter_error: 'Could not subscribe. Please try again.',
             newsletter_btn: 'Subscribe',
             newsletter_note: 'Secure passage. No spam. Only the vibe.',
             story_kicker: 'The Big Story',
@@ -190,7 +193,9 @@ i18n
             media: 'Visions',
             event_image: 'Event Cover Image',
             upload_prompt: 'Invoke Media',
-            upload_hint: 'Max 2MB · PNG/JPG Only',
+            upload_hint: 'Max 10MB · PNG/JPG/WebP',
+            time_hint: 'Enter times in Addis Ababa time (EAT).',
+            ticket_url_hint: 'Optional · RSVP or external ticket page',
             ticket_url: 'Ticket / RSVP URL',
             organizer: 'Identity',
             organizer_name: 'Host Name',
@@ -215,7 +220,11 @@ i18n
             location: 'Sanctuary',
             about: 'About the Experience',
             ended_title: 'Event Ended',
-            ended_message: 'This event has ended'
+            ended_message: 'This event has ended',
+            free_entry: 'Free entry — no ticket needed',
+            tickets_from_organizer: 'Tickets from the organizer',
+            link_copied: 'Link copied',
+            copy_failed: 'Copy failed'
           },
           eventcard: {
             open_vibe: 'Open the vibe',
@@ -239,7 +248,8 @@ i18n
             delete: 'Expunge Record',
             no_pending: 'All Events Cleared',
             status: 'Status',
-            actions: 'Sanitize'
+            actions: 'Sanitize',
+            error_msg: 'Something went wrong'
           },
           footer: {
             desc: 'The premier platform for discovering and managing Ethiopian cultural experiences, festivals, and modern gatherings.',
@@ -281,7 +291,12 @@ i18n
             manifest: 'Manifest Passage',
             summary: 'Event Summary',
             protected: 'Protected Passage',
-            chapa_note: 'Transactions are secured by the wisdom of Chapa Payment Gateway. Digital vouchers will be delivered to your sanctuary address instantly.'
+            chapa_note: 'Transactions are secured by the wisdom of Chapa Payment Gateway. Digital vouchers will be delivered to your sanctuary address instantly.',
+            load_error: "We couldn't load this event.",
+            no_online: "Online payment isn't available for this event.",
+            buy_from_organizer: 'Get tickets from the organizer',
+            sold_out: 'Sold out',
+            sold_out_msg: 'All tickets for this event have been sold.'
           },
           success: {
             title: 'Manifestation Successful!',
@@ -291,7 +306,18 @@ i18n
             voucher_note: 'Present this vibrational key at the sanctuary gates. A digital scroll has been dispatched to your email for your records.',
             more_vibes: 'Seek More Vibes',
             share: 'Spread the Energy',
-            contact_keepers: 'Need help? Contact our team: support@habeshaevents.com'
+            contact_keepers: 'Need help? Contact our team: support@habeshaevents.com',
+            checking_title: 'Confirming your payment…',
+            checking_msg: 'This usually takes a few seconds. You can safely refresh this page.',
+            pending_title: 'Payment not confirmed yet',
+            pending_msg: "We haven't received confirmation from Chapa yet. If you completed the payment, check back in a few minutes. Your ticket will also be emailed once it clears.",
+            failed_title: 'Payment not completed',
+            failed_msg: 'No payment was received for this order. You can try again from the event page.',
+            not_found_title: 'Ticket not found',
+            not_found_msg: 'Check the link in your confirmation email, or contact support.',
+            check_again: 'Check again',
+            back_to_event: 'Back to event',
+            link_copied: 'Event link copied'
           },
           data: {
             cities: {
@@ -346,8 +372,8 @@ i18n
           },
           hero: {
             tagline: 'ድንቅ ተሞክሮዎችን ያግኙ',
-            title_1: 'የሀበሻ',
-            title_highlight: 'ምሽቶች',
+            title_1: 'ሀበሻ',
+            title_highlight: 'ኢቨንትስ',
             subtitle: 'በኢትዮጵያ ውስጥ ያሉ በጣም አስደሳች የባህል ፌስቲቫሎች፣ የቴክኖሎጂ ስብሰባዎች እና የምሽት ተሞክሮዎች ዋና መግቢያ።',
             search_placeholder: 'ዝግጅቶችን፣ ከተሞችን ወይም ድባቦችን ይፈልጉ...',
             search_btn: 'ፈልግ',
@@ -359,7 +385,7 @@ i18n
             spotlight: 'ስፖትላይት ሳምንት',
             heading_1: 'ዝግጅቶች',
             heading_2: 'ሊዋጡ የማይቻሉ መሆን አለባቸው።',
-            greeting_title: 'ወደ ሀበሻ ምሽቶች እንኳን ደህና መጡ',
+            greeting_title: 'ወደ ሀበሻ ኢቨንትስ እንኳን ደህና መጡ',
             greeting_kicker: 'ከአዲስ አበባ ልብ',
             greeting_sub: 'የኢትዮጵያ ባህል ጥቆማ — ሙዚቃ፣ ምግብ፣ ጥበብ እና አንድ ላይ መሆን።',
             chip_music: 'ሙዚቃ',
@@ -401,7 +427,10 @@ i18n
             spotlight_btn: 'ነፍሱን ይፈልጉ',
             newsletter_kicker: 'መረጃ ይከታተሉ',
             newsletter_heading: 'የባህል ዝግጅቶችን አያምልጥዎ።',
-            newsletter_sub: 'በኢትዮጵያ ምርጥ ዝግጅቶች፣ የተደበቁ ቦታዎች እና የባህል ታሪኮችን በየሳምንቱ የሚያገኙ 15,000+ ሰዎችን ይቀላቀሉ።',
+            newsletter_sub: 'በኢትዮጵያ ምርጥ ዝግጅቶች፣ የተደበቁ ቦታዎች እና የባህል ታሪኮችን በየሳምንቱ ያግኙ።',
+            newsletter_placeholder: 'የኢሜል አድራሻዎ',
+            newsletter_success: 'ተመዝግበዋል!',
+            newsletter_error: 'መመዝገብ አልተቻለም። እባክዎ እንደገና ይሞክሩ።',
             newsletter_btn: 'ይመዝገቡ',
             newsletter_note: 'ደህንነቱ የተጠበቀ። ስፓም የለም። ስሜቱ ብቻ።',
             story_kicker: 'ትልቁ ታሪክ',
@@ -446,7 +475,7 @@ i18n
             browse_subtitle: 'ማጣሪያ ስርዓቱ ጥሩ ሆኖ ያሰሰዎታል',
             pick_city: 'ከተማ ይምረጡ።',
             pick_mood: 'ስሜቱን ይምረጡ።',
-            discover_title: 'የኢትዮጵያ ምሽቶች እና ባህላዊ ድንቅ ነገሮችን ያግኙ',
+            discover_title: 'የኢትዮጵያ ዝግጅቶችን እና ባህላዊ ድንቅ ነገሮችን ያግኙ',
             discover_sub: 'ከአዲስ አበባ እስከ ዲያስፖራ — ፌስቲቫሎች፣ ሙዚቃ፣ ምግብ፣ ባህላዊ ስብሰባዎች',
             experiences: 'ተሞክሮዎች',
             header_kicker: 'ባህሉን ይመልከቱ',
@@ -475,7 +504,9 @@ i18n
             media: 'ምስሎች',
             event_image: 'የዝግጅቱ ምስል',
             upload_prompt: 'ምስል ያክሉ',
-            upload_hint: 'ከ2MB በታች · PNG/JPG ብቻ',
+            upload_hint: 'ከ10MB በታች · PNG/JPG/WebP',
+            time_hint: 'ሰዓቱን በአዲስ አበባ ሰዓት (EAT፣ በዓለም አቀፍ አቆጣጠር) ያስገቡ።',
+            ticket_url_hint: 'አማራጭ · የRSVP ወይም የቲኬት መሸጫ ገጽ',
             ticket_url: 'የቲኬት / RSVP ሊንክ',
             organizer: 'ማንነት',
             organizer_name: 'የአዘጋጁ ስም',
@@ -500,7 +531,11 @@ i18n
             location: 'ቦታ',
             about: 'ስለ ተሞክሮው',
             ended_title: 'ዝግጅቱ አልቋል',
-            ended_message: 'ይህ ዝግጅት አልቋል'
+            ended_message: 'ይህ ዝግጅት አልቋል',
+            free_entry: 'ነፃ መግቢያ — ቲኬት አያስፈልግም',
+            tickets_from_organizer: 'ቲኬት ከአዘጋጁ ያግኙ',
+            link_copied: 'ሊንኩ ተቀድቷል',
+            copy_failed: 'መቅዳት አልተሳካም'
           },
           eventcard: {
             open_vibe: 'ድባቡን ይክፈቱ',
@@ -524,7 +559,8 @@ i18n
             delete: 'አጥፋ',
             no_pending: 'ሁሉም ተጠርገዋል',
             status: 'ሁኔታ',
-            actions: 'አጽዳ'
+            actions: 'አጽዳ',
+            error_msg: 'ችግር ተፈጥሯል'
           },
           footer: {
             desc: 'በኢትዮጵያ ውስጥ ያሉ የባህል ተሞክሮዎችን፣ ፌስቲቫሎችን እና ዘመናዊ ስብሰባዎችን ለማግኘት እና ለማስተዳደር ቀዳሚው መድረክ።',
@@ -537,21 +573,21 @@ i18n
             connect: 'ይገናኙ',
             rights: 'መብቱ በህግ የተጠበቀ ነው።',
             made_with: 'በ ♥ ኢትዮጵያ ውስጥ ተሰራ',
-            heading: 'ባህል፣ የለሉት ሕይወት፣ ምግብ፣ ሙዚቃ እና ቡልበት።',
-            subtitle: 'ሀበሻ ኢቨንትስ የኢትዮጵያ ቅርስ እና ዘሞናዊ ዲያስፖራ ንቃት ያከብራል — ድባቦ መሰስሕለት፣ እውነተኛ ተረካ እና አይረሰዺ የባህል ነገሮች።',
+            heading: 'ባህል፣ የሌሊት ሕይወት፣ ምግብ፣ ሙዚቃ እና ጉልበት።',
+            subtitle: 'ሀበሻ ኢቨንትስ የኢትዮጵያን ቅርስ እና ዘመናዊ የዲያስፖራ ንቃት ያከብራል — ቀላል ፍለጋ፣ እውነተኛ ተረክ እና የማይረሱ የባህል ጊዜያት።',
             explore_title: 'ዳስስ',
             vibes_title: 'ሀበሻ ስሜቶች',
             link_home: 'መነሻ',
             link_browse: 'ዝግጅቶችን ዳስስ',
             link_submit: 'ዝግጅት ያስገቡ',
-            tag_late: 'ዘግይቶ ምሽቶች',
+            tag_late: 'የሌሊት ዝግጅቶች',
             tag_festival: 'የፌስቲቫል ወቅት',
-            tag_food: 'የምግብ ጊወ',
+            tag_food: 'የምግብ ዝግጅቶች',
             tag_live: 'ቀጥታ ትርዒቶች',
-            tag_creative: 'ፎጠራ ትዕይንቶች',
-            tag_diaspora: 'ዲያስፖራ ቡልበት',
-            copyright: '© 2026 ሀበሻ ኢቨንትስ — የኢትዮጵያ ቅርስ ከዘሞናዊ ባህል ጋር',
-            energy: 'በኢትዮጵያ ቡልበት ተሰርቷል'
+            tag_creative: 'የፈጠራ ትዕይንቶች',
+            tag_diaspora: 'የዲያስፖራ ጉልበት',
+            copyright: '© 2026 ሀበሻ ኢቨንትስ — የኢትዮጵያ ቅርስ ከዘመናዊ ባህል ጋር',
+            energy: 'በኢትዮጵያ ጉልበት ተሰርቷል'
           },
           purchase: {
             title: 'የመግቢያ ፈቃድ',
@@ -566,17 +602,33 @@ i18n
             manifest: 'ፈቃዱን አረጋግጥ',
             summary: 'የዝግጅቱ ማጠቃለያ',
             protected: 'የተጠበቀ ጉዞ',
-            chapa_note: 'ክፍያዎ በChapa የክፍያ መግቢያ በኩል የተጠበቀ ነው። ዲጂታል ቫውቸሮች ወዲያውኑ ወደ ኢሜልዎ ይላካሉ።'
+            chapa_note: 'ክፍያዎ በChapa የክፍያ መግቢያ በኩል የተጠበቀ ነው። ዲጂታል ቫውቸሮች ወዲያውኑ ወደ ኢሜልዎ ይላካሉ።',
+            load_error: 'ዝግጅቱን መጫን አልተቻለም።',
+            no_online: 'ለዚህ ዝግጅት የኦንላይን ክፍያ የለም።',
+            buy_from_organizer: 'ቲኬት ከአዘጋጁ ያግኙ',
+            sold_out: 'ቲኬቱ ተሽጦ አልቋል',
+            sold_out_msg: 'የዚህ ዝግጅት ቲኬቶች በሙሉ ተሽጠዋል።'
           },
           success: {
             title: 'ተሳክቷል!',
             subtitle: 'ዲጂታል መግቢያዎ ተረጋግጧል፣ ወደ ኢሜልዎም ተልኳል።',
             voucher_code: 'ልዩ የቫውቸር ኮድ',
-            confirmed_voucher: 'የሀበሻ ምሽቶች የተረጋገጠ ቫውቸር',
+            confirmed_voucher: 'የሀበሻ ኢቨንትስ የተረጋገጠ ቫውቸር',
             voucher_note: 'ይህንን ቁልፍ በመግቢያው ላይ ያሳዩ። የዲጂታል መግቢያው ለሪከርድ እንዲሆን ወደ ኢሜልዎ ተልኳል።',
             more_vibes: 'ተጨማሪ ድባቦችን ፈልግ',
             share: 'ጉልበቱን ያጋሩ',
-            contact_keepers: 'በምሽቱ ጠፍተዋል? ጠባቂዎቻችንን ያግኙ፡ support@habeshanights.com'
+            contact_keepers: 'በምሽቱ ጠፍተዋል? ጠባቂዎቻችንን ያግኙ፡ support@habeshaevents.com',
+            checking_title: 'ክፍያዎን በማረጋገጥ ላይ…',
+            checking_msg: 'ይህ ጥቂት ሰከንዶች ይወስዳል። ገጹን ማደስ ይችላሉ።',
+            pending_title: 'ክፍያው ገና አልተረጋገጠም',
+            pending_msg: 'ከChapa ማረጋገጫ ገና አልደረሰንም። ክፍያውን ከፈጸሙ ከጥቂት ደቂቃዎች በኋላ ይመልከቱ። ቲኬትዎም በኢሜል ይላካል።',
+            failed_title: 'ክፍያው አልተጠናቀቀም',
+            failed_msg: 'ለዚህ ትዕዛዝ ክፍያ አልደረሰም። ከዝግጅቱ ገጽ እንደገና መሞከር ይችላሉ።',
+            not_found_title: 'ቲኬቱ አልተገኘም',
+            not_found_msg: 'በማረጋገጫ ኢሜልዎ ያለውን ሊንክ ይመልከቱ ወይም ድጋፍ ሰጪዎችን ያግኙ።',
+            check_again: 'እንደገና ይመልከቱ',
+            back_to_event: 'ወደ ዝግጅቱ ተመለስ',
+            link_copied: 'የዝግጅቱ ሊንክ ተቀድቷል'
           },
           data: {
             cities: {

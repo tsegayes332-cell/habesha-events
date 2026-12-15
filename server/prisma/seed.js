@@ -1,19 +1,32 @@
+require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const prisma = new PrismaClient();
 
+// A date `days` from today at `time` Addis Ababa time, so seeded events are upcoming.
+const at = (days, time) => {
+  const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  const day = date.toISOString().slice(0, 10);
+  return new Date(`${day}T${time}:00+03:00`);
+};
+
 async function main() {
-  // Seed Admin
-  const adminPassword = await bcrypt.hash('admin123', 10);
-  await prisma.admin.upsert({
-    where: { email: 'admin@habeshaevents.com' },
-    update: {},
-    create: {
-      email: 'admin@habeshaevents.com',
-      password: adminPassword,
-    },
-  });
-  console.log('Admin user seeded');
+  // Seed an admin only when credentials are supplied; never ship a default password.
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    if (adminPassword.length < 8) {
+      throw new Error('ADMIN_PASSWORD must be at least 8 characters');
+    }
+    await prisma.admin.upsert({
+      where: { email: adminEmail },
+      update: {},
+      create: { email: adminEmail, password: await bcrypt.hash(adminPassword, 10) },
+    });
+    console.log(`Admin user ${adminEmail} seeded`);
+  } else {
+    console.log('ADMIN_EMAIL / ADMIN_PASSWORD not set: skipping admin user');
+  }
 
   const events = [
     {
@@ -22,12 +35,14 @@ async function main() {
       category: 'Music',
       city: 'Addis Ababa',
       location_name: 'Meskel Square',
-      start_date: new Date('2025-06-15T18:00:00Z'),
-      end_date: new Date('2025-06-15T23:59:59Z'),
+      start_date: at(7, '18:00'),
+      end_date: at(7, '23:59'),
       image_url: 'https://images.unsplash.com/photo-1514525253361-bee243870eb2?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Addis Entertainment',
       organizer_email: 'info@addisent.com',
       is_free: false,
+      ticket_price: 500,
+      ticket_capacity: 2000,
       status: 'approved',
     },
     {
@@ -36,8 +51,8 @@ async function main() {
       category: 'Tech',
       city: 'Addis Ababa',
       location_name: 'Millennium Hall',
-      start_date: new Date('2025-07-20T09:00:00Z'),
-      end_date: new Date('2025-07-22T17:00:00Z'),
+      start_date: at(16, '09:00'),
+      end_date: at(18, '17:00'),
       image_url: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Ethio Tech Hub',
       organizer_email: 'contact@ethiotech.com',
@@ -50,8 +65,8 @@ async function main() {
       category: 'Culture',
       city: 'Dire Dawa',
       location_name: 'Dire Dawa Stadium',
-      start_date: new Date('2025-08-05T19:00:00Z'),
-      end_date: new Date('2025-08-05T23:00:00Z'),
+      start_date: at(25, '19:00'),
+      end_date: at(25, '23:00'),
       image_url: 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Dire Events',
       organizer_email: 'events@dire.com',
@@ -64,12 +79,14 @@ async function main() {
       category: 'Sports',
       city: 'Hawassa',
       location_name: 'Hawassa Lake Side',
-      start_date: new Date('2025-09-10T06:00:00Z'),
-      end_date: new Date('2025-09-10T12:00:00Z'),
+      start_date: at(34, '06:00'),
+      end_date: at(34, '12:00'),
       image_url: 'https://images.unsplash.com/photo-1452626038306-9aae5e071dd3?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Hawassa Athletics',
       organizer_email: 'run@hawassa.com',
       is_free: false,
+      ticket_price: 300,
+      ticket_capacity: 1500,
       status: 'approved',
     },
     {
@@ -78,12 +95,14 @@ async function main() {
       category: 'Culture',
       city: 'Gondar',
       location_name: 'Fasil Ghebbi',
-      start_date: new Date('2025-10-12T08:00:00Z'),
-      end_date: new Date('2025-10-12T16:00:00Z'),
+      start_date: at(43, '08:00'),
+      end_date: at(43, '16:00'),
       image_url: 'https://images.unsplash.com/photo-1548013146-72479768bbaa?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Gondar Tours',
       organizer_email: 'info@gondartours.com',
       is_free: false,
+      ticket_price: 250,
+      ticket_capacity: 60,
       status: 'approved',
     },
     {
@@ -92,8 +111,8 @@ async function main() {
       category: 'Food',
       city: 'Bahir Dar',
       location_name: 'Lake Tana Front',
-      start_date: new Date('2025-11-20T11:00:00Z'),
-      end_date: new Date('2025-11-20T21:00:00Z'),
+      start_date: at(52, '11:00'),
+      end_date: at(52, '21:00'),
       image_url: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Lake Tana Eats',
       organizer_email: 'food@tana.com',
@@ -106,12 +125,14 @@ async function main() {
       category: 'Business',
       city: 'Addis Ababa',
       location_name: 'Sheraton Addis',
-      start_date: new Date('2025-12-05T09:00:00Z'),
-      end_date: new Date('2025-12-05T17:00:00Z'),
+      start_date: at(61, '09:00'),
+      end_date: at(61, '17:00'),
       image_url: 'https://images.unsplash.com/photo-1475721027185-404ece7741ec?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Business Connect',
       organizer_email: 'info@bizconnect.com',
       is_free: false,
+      ticket_price: 1200,
+      ticket_capacity: 300,
       status: 'approved',
     },
     {
@@ -120,8 +141,8 @@ async function main() {
       category: 'Tech',
       city: 'Addis Ababa',
       location_name: 'Science Museum',
-      start_date: new Date('2026-01-15T09:00:00Z'),
-      end_date: new Date('2026-01-16T18:00:00Z'),
+      start_date: at(70, '09:00'),
+      end_date: at(71, '18:00'),
       image_url: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Code Ethiopia',
       organizer_email: 'dev@codeethio.com',
@@ -134,8 +155,8 @@ async function main() {
       category: 'Art',
       city: 'Gondar',
       location_name: 'Gondar Art Gallery',
-      start_date: new Date('2026-02-10T10:00:00Z'),
-      end_date: new Date('2026-02-20T18:00:00Z'),
+      start_date: at(79, '10:00'),
+      end_date: at(89, '18:00'),
       image_url: 'https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'Art Gondar',
       organizer_email: 'gallery@artgondar.com',
@@ -148,8 +169,8 @@ async function main() {
       category: 'Education',
       city: 'Hawassa',
       location_name: 'Hawassa University',
-      start_date: new Date('2026-03-05T08:30:00Z'),
-      end_date: new Date('2026-03-05T16:30:00Z'),
+      start_date: at(88, '08:30'),
+      end_date: at(88, '16:30'),
       image_url: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&q=80&w=1000',
       organizer_name: 'EduLink Ethiopia',
       organizer_email: 'info@edulink.com',
@@ -158,11 +179,15 @@ async function main() {
     },
   ];
 
+  let created = 0;
   for (const event of events) {
-    await prisma.event.create({
-      data: event,
-    });
+    const exists = await prisma.event.findFirst({ where: { title: event.title } });
+    if (!exists) {
+      await prisma.event.create({ data: event });
+      created += 1;
+    }
   }
+  console.log(`${created} sample event(s) created, ${events.length - created} already existed`);
 
   console.log('Seed data inserted successfully');
 }

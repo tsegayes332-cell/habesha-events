@@ -15,7 +15,7 @@ const LoadingSpinner = () => {
       
       <div className="mt-10 space-y-2 text-center">
         <p className="text-gold font-playfair font-black text-xl italic tracking-widest animate-pulse uppercase">Consulting the Stars</p>
-        <p className="text-cream/30 font-black text-[10px] uppercase tracking-[0.3em]">Preparing your journey...</p>
+        <p className="text-charcoal/40 font-black text-[10px] uppercase tracking-[0.3em]">Preparing your journey...</p>
       </div>
     </div>
   );
