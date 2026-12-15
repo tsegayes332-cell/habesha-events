@@ -315,28 +315,44 @@ const getBearerToken = (req) => {
   return scheme === 'Bearer' && token ? token : null;
 };
 
-const getAdminFromRequest = (req) => {
-  const token = getBearerToken(req);
-  if (!token) return null;
+// A login token is only honored while its admin account still exists, so deleting an
+// admin locks them out at once instead of when their 7-day token expires.
+const findTokenAdmin = async (token) => {
+  let payload;
   try {
-    return jwt.verify(token, JWT_SECRET);
+    payload = jwt.verify(token, JWT_SECRET);
   } catch {
-    return null;
+    return { error: 'Invalid or expired token' };
   }
+  const id = Number(payload?.id);
+  if (!Number.isInteger(id)) return { error: 'Invalid or expired token' };
+  const admin = await prisma.admin.findUnique({ where: { id }, select: { id: true, email: true } });
+  return admin ? { admin } : { error: 'This admin account no longer exists' };
 };
 
-const authenticateToken = (req, res, next) => {
+// Optional admin check for public routes: the admin, or null.
+const getAdminFromRequest = async (req) => {
+  const token = getBearerToken(req);
+  if (!token) return null;
+  const { admin } = await findTokenAdmin(token);
+  return admin || null;
+};
+
+const authenticateToken = async (req, res, next) => {
   const token = getBearerToken(req);
   if (!token) {
     return res.status(401).json({ error: 'Authentication token missing' });
   }
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({ error: 'Invalid or expired token' });
+  try {
+    const { admin, error } = await findTokenAdmin(token);
+    if (!admin) {
+      return res.status(403).json({ error });
     }
-    req.user = user;
+    req.user = admin;
     next();
-  });
+  } catch (err) {
+    next(err);
+  }
 };
 
 // ── Email ────────────────────────────────────────────────────────────────────
@@ -795,7 +811,7 @@ app.get('/api/events/:id', async (req, res) => {
   }
   try {
     const event = await prisma.event.findUnique({ where: { id } });
-    const isAdmin = Boolean(getAdminFromRequest(req));
+    const isAdmin = Boolean(await getAdminFromRequest(req));
 
     if (!event || (event.status !== 'approved' && !isAdmin)) {
       return res.status(404).json({ error: 'Event not found' });
