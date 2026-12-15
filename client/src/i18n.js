@@ -85,6 +85,7 @@ i18n
             chip_live: 'Live sets'
           },
           home: {
+            newsletter_check_email: 'Almost done! Check your inbox and click the link to confirm.',
             events_error: 'We couldn\'t load upcoming events',
             no_upcoming: 'No upcoming events yet',
             no_upcoming_sub: 'New events are added all the time. Hosting something? Submit it and it could be the first one here.',
@@ -326,7 +327,7 @@ i18n
             voucher_note: 'Present this vibrational key at the sanctuary gates. A digital scroll has been dispatched to your email for your records.',
             more_vibes: 'Seek More Vibes',
             share: 'Spread the Energy',
-            contact_keepers: 'Need help? Contact our team: support@habeshaevents.com',
+            contact_keepers: 'Need help? Contact our team: {{email}}',
             checking_title: 'Confirming your payment…',
             checking_msg: 'This usually takes a few seconds. You can safely refresh this page.',
             pending_title: 'Payment not confirmed yet',
@@ -393,6 +394,14 @@ i18n
             email_label: 'Email address',
             confirm_btn: 'Unsubscribe',
             request_btn: 'Email me a link'
+          },
+          newsletter_confirm: {
+            title: 'Confirm your subscription',
+            message: 'Start sending the Habesha Events newsletter to',
+            button: 'Confirm subscription',
+            done_title: 'You\'re subscribed',
+            done_msg: 'Thanks! You\'ll get our next newsletter. Every newsletter has a link to unsubscribe.',
+            invalid: 'This confirmation link is incomplete. Copy the whole link from the email, or sign up again on the home page.'
           },
           data: {
             cities: {
@@ -471,6 +480,7 @@ i18n
             chip_live: 'ቀጥታ ትርዒቶች'
           },
           home: {
+            newsletter_check_email: 'ሊጠናቀቅ ነው! ኢሜልዎን ይመልከቱ እና ለማረጋገጥ ሊንኩን ይጫኑ።',
             events_error: 'መጪ ዝግጅቶችን መጫን አልተቻለም',
             no_upcoming: 'ገና መጪ ዝግጅት የለም',
             no_upcoming_sub: 'አዳዲስ ዝግጅቶች በየጊዜው ይጨመራሉ። ዝግጅት አለዎት? ያስገቡት፤ እዚህ የመጀመሪያው ሊሆን ይችላል።',
@@ -712,7 +722,7 @@ i18n
             voucher_note: 'ይህንን ቁልፍ በመግቢያው ላይ ያሳዩ። የዲጂታል መግቢያው ለሪከርድ እንዲሆን ወደ ኢሜልዎ ተልኳል።',
             more_vibes: 'ተጨማሪ ድባቦችን ፈልግ',
             share: 'ጉልበቱን ያጋሩ',
-            contact_keepers: 'በምሽቱ ጠፍተዋል? ጠባቂዎቻችንን ያግኙ፡ support@habeshaevents.com',
+            contact_keepers: 'እርዳታ ይፈልጋሉ? ቡድናችንን ያግኙ፡ {{email}}',
             checking_title: 'ክፍያዎን በማረጋገጥ ላይ…',
             checking_msg: 'ይህ ጥቂት ሰከንዶች ይወስዳል። ገጹን ማደስ ይችላሉ።',
             pending_title: 'ክፍያው ገና አልተረጋገጠም',
@@ -779,6 +789,14 @@ i18n
             email_label: 'ኢሜል አድራሻ',
             confirm_btn: 'ከዝርዝሩ ውጣ',
             request_btn: 'ሊንክ ላክልኝ'
+          },
+          newsletter_confirm: {
+            title: 'ምዝገባዎን ያረጋግጡ',
+            message: 'የሀበሻ ኢቨንትስ ዜና መጽሔት ወደዚህ አድራሻ ይላክ፦',
+            button: 'ምዝገባውን አረጋግጥ',
+            done_title: 'ተመዝግበዋል',
+            done_msg: 'እናመሰግናለን! የሚቀጥለው ዜና መጽሔታችን ይደርስዎታል። በእያንዳንዱ ዜና መጽሔት ውስጥ ከዝርዝሩ መውጫ ሊንክ አለ።',
+            invalid: 'ይህ የማረጋገጫ ሊንክ ያልተሟላ ነው። ሙሉውን ሊንክ ከኢሜሉ ይቅዱ ወይም በመነሻ ገጽ እንደገና ይመዝገቡ።'
           },
           data: {
             cities: {

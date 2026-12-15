@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, RefreshCw, Home } from 'lucide-react';
 import i18n from '../i18n';
+import { reportError } from '../utils/errorReporting';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -14,6 +15,7 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Error caught by boundary:', error, errorInfo);
+    reportError(error, { extra: { componentStack: errorInfo?.componentStack } });
   }
 
   render() {

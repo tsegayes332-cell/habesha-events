@@ -1,5 +1,15 @@
 require('dotenv').config();
 
+// Error tracking: active only when SENTRY_DSN is set (free account at sentry.io).
+const Sentry = process.env.SENTRY_DSN?.trim() ? require('@sentry/node') : null;
+if (Sentry) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN.trim(),
+    environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
+    tracesSampleRate: 0,
+  });
+}
+
 const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
@@ -13,7 +23,7 @@ const { Chapa } = require('chapa-nodejs');
 
 // Values pasted into a hosting dashboard often pick up stray spaces or a trailing slash,
 // which silently break payment return links, email links and the sitemap.
-for (const key of ['SERVER_URL', 'FRONTEND_URL', 'CHAPA_SECRET_KEY', 'EMAIL_USER', 'EMAIL_PASS', 'ADMIN_INVITE_CODE']) {
+for (const key of ['SERVER_URL', 'FRONTEND_URL', 'CHAPA_SECRET_KEY', 'EMAIL_USER', 'EMAIL_PASS', 'ADMIN_INVITE_CODE', 'SUPPORT_EMAIL']) {
   if (typeof process.env[key] === 'string') process.env[key] = process.env[key].trim();
 }
 for (const key of ['SERVER_URL', 'FRONTEND_URL']) {
@@ -118,6 +128,8 @@ const submitLimiter = limiter(30, 'Too many requests, please try again later.');
 app.use('/api/', apiLimiter);
 app.use('/api/admin/login', authLimiter);
 app.use('/api/admin/signup', authLimiter);
+app.use('/api/admin/forgot-password', authLimiter);
+app.use('/api/admin/reset-password', authLimiter);
 app.use('/api/events/submit', submitLimiter);
 app.use('/api/tickets/purchase', submitLimiter);
 app.use('/api/newsletter', submitLimiter);
@@ -309,14 +321,32 @@ function validateEventInput(input) {
   return { data, errors };
 }
 
+// Logs an error and, when Sentry is configured, reports it. Flushing before the response
+// matters on serverless hosts, which may freeze the process once the response is sent.
+async function reportError(label, err) {
+  console.error(`${label}:`, err);
+  if (!Sentry) return;
+  try {
+    Sentry.captureException(err instanceof Error ? err : new Error(String(err?.message || err)), { tags: { where: label } });
+    await Sentry.flush(2000);
+  } catch {
+    // Error reporting must never break the request.
+  }
+}
+
 // ── Auth ─────────────────────────────────────────────────────────────────────
 const getBearerToken = (req) => {
   const [scheme, token] = (req.headers.authorization || '').split(' ');
   return scheme === 'Bearer' && token ? token : null;
 };
 
-// A login token is only honored while its admin account still exists, so deleting an
-// admin locks them out at once instead of when their 7-day token expires.
+// A login token is only honored while its admin account still exists and its password is
+// unchanged, so deleting an admin or changing a password logs that admin out everywhere at once.
+const passwordFingerprint = (hash) => crypto.createHash('sha256').update(hash).digest('base64url').slice(0, 16);
+
+const signAdminToken = (admin) =>
+  jwt.sign({ id: admin.id, email: admin.email, pwv: passwordFingerprint(admin.password) }, JWT_SECRET, { expiresIn: '7d' });
+
 const findTokenAdmin = async (token) => {
   let payload;
   try {
@@ -326,8 +356,32 @@ const findTokenAdmin = async (token) => {
   }
   const id = Number(payload?.id);
   if (!Number.isInteger(id)) return { error: 'Invalid or expired token' };
-  const admin = await prisma.admin.findUnique({ where: { id }, select: { id: true, email: true } });
-  return admin ? { admin } : { error: 'This admin account no longer exists' };
+  const admin = await prisma.admin.findUnique({ where: { id }, select: { id: true, email: true, password: true } });
+  if (!admin) return { error: 'This admin account no longer exists' };
+  if (typeof payload.pwv !== 'string' || !safeEqual(payload.pwv, passwordFingerprint(admin.password))) {
+    return { error: 'Please log in again' };
+  }
+  return { admin: { id: admin.id, email: admin.email } };
+};
+
+// Password reset links are signed with a key that includes the current password hash, so a
+// link stops working as soon as it has been used (or the password changes another way).
+const resetSecret = (admin) => `${JWT_SECRET}:password-reset:${admin.password}`;
+
+const signResetToken = (admin) =>
+  jwt.sign({ id: admin.id, purpose: 'password-reset' }, resetSecret(admin), { expiresIn: '30m' });
+
+const findResetAdmin = async (token) => {
+  const decoded = jwt.decode(token);
+  const id = Number(decoded?.id);
+  if (!Number.isInteger(id) || decoded?.purpose !== 'password-reset') return null;
+  const admin = await prisma.admin.findUnique({ where: { id } });
+  if (!admin) return null;
+  try {
+    return jwt.verify(token, resetSecret(admin)).purpose === 'password-reset' ? admin : null;
+  } catch {
+    return null;
+  }
 };
 
 // Optional admin check for public routes: the admin, or null.
@@ -356,7 +410,7 @@ const authenticateToken = async (req, res, next) => {
 };
 
 // ── Email ────────────────────────────────────────────────────────────────────
-const SUPPORT_EMAIL = 'support@habeshaevents.com';
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || process.env.EMAIL_USER || 'support@habeshaevents.com';
 const frontendUrl = () => process.env.FRONTEND_URL || 'https://habeshaevents.com';
 
 let mailTransporter = null;
@@ -395,7 +449,7 @@ async function sendEmail({ to, subject, html, label }) {
     console.log(`Email sent: ${label}`);
     return true;
   } catch (err) {
-    console.error(`Email error (${label}):`, err.message);
+    await reportError(`Email error (${label})`, err);
     return false;
   }
 }
@@ -459,8 +513,13 @@ function sendOrganizerEmail(event, kind) {
 }
 
 // Newsletter unsubscribe links are signed so nobody can unsubscribe someone else's address.
-const unsubscribeToken = (email) =>
-  crypto.createHmac('sha256', process.env.JWT_SECRET).update(`newsletter-unsubscribe:${email}`).digest('base64url');
+const emailToken = (purpose, email) =>
+  crypto.createHmac('sha256', process.env.JWT_SECRET).update(`${purpose}:${email}`).digest('base64url');
+const unsubscribeToken = (email) => emailToken('newsletter-unsubscribe', email);
+const confirmToken = (email) => emailToken('newsletter-confirm', email);
+
+const confirmUrl = (email) =>
+  `${frontendUrl()}/newsletter/confirm?email=${encodeURIComponent(email)}&token=${confirmToken(email)}`;
 
 const unsubscribeUrl = (email) =>
   `${frontendUrl()}/unsubscribe?email=${encodeURIComponent(email)}&token=${unsubscribeToken(email)}`;
@@ -630,7 +689,8 @@ app.post('/api/tickets/purchase', async (req, res) => {
     try {
       response = await chapa.initialize(paymentData);
     } catch (err) {
-      console.error('Chapa initialize error:', err.message);
+      // Only the message: the error object holds the request config, including the Chapa secret key.
+      await reportError('Chapa initialize error', new Error(err?.message || 'Chapa initialize failed'));
     }
 
     if (response?.status === 'success' && response.data?.checkout_url) {
@@ -644,7 +704,7 @@ app.post('/api/tickets/purchase', async (req, res) => {
     if (error instanceof HttpError) {
       return res.status(error.status).json({ error: error.message });
     }
-    console.error('Purchase error:', error);
+    await reportError('Purchase error', error);
     res.status(500).json({ error: 'Internal server error during purchase' });
   }
 });
@@ -665,7 +725,7 @@ const handleChapaCallback = async (req, res) => {
     }
     return res.status(200).send(ticket.status === 'paid' ? 'Verified' : 'Not paid');
   } catch (error) {
-    console.error('Verification error:', error);
+    await reportError('Verification error', error);
     res.status(500).send('Internal server error');
   }
 };
@@ -686,7 +746,7 @@ app.get('/api/tickets/:code', async (req, res) => {
     }
     res.json(toPublicTicket(ticket));
   } catch (error) {
-    console.error('Ticket lookup error:', error);
+    await reportError('Ticket lookup error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -711,7 +771,7 @@ app.post('/api/events/submit', async (req, res) => {
     await sendOrganizerEmail(event, 'received');
     res.status(201).json(event);
   } catch (error) {
-    console.error('Error submitting event:', error);
+    await reportError('Error submitting event', error);
     res.status(500).json({ error: 'Failed to submit event' });
   }
 });
@@ -784,7 +844,7 @@ app.get('/api/events/filter', async (req, res) => {
       totalPages: Math.ceil(total / take),
     });
   } catch (error) {
-    console.error('Error filtering events:', error);
+    await reportError('Error filtering events', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -798,7 +858,7 @@ app.get('/api/events', async (req, res) => {
     });
     res.json(events.map(toPublicEvent));
   } catch (error) {
-    console.error('Error fetching events:', error);
+    await reportError('Error fetching events', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -819,23 +879,57 @@ app.get('/api/events/:id', async (req, res) => {
 
     res.json(isAdmin ? event : toPublicEvent(event));
   } catch (error) {
-    console.error('Error fetching event:', error);
+    await reportError('Error fetching event', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// POST /api/newsletter - Newsletter signup
+// POST /api/newsletter - Newsletter signup. When email is set up, people must confirm from a
+// link in their inbox, so nobody can sign up someone else's address.
 app.post('/api/newsletter', async (req, res) => {
   const email = asString(req.body?.email).toLowerCase();
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: 'Enter a valid email address' });
   }
   try {
-    await prisma.subscriber.upsert({ where: { email }, update: {}, create: { email } });
-    res.status(201).json({ message: 'Subscribed' });
+    if (!getMailTransporter()) {
+      await prisma.subscriber.upsert({ where: { email }, update: {}, create: { email } });
+      return res.status(201).json({ status: 'subscribed', message: 'Subscribed' });
+    }
+    const existing = await prisma.subscriber.findUnique({ where: { email } });
+    if (!existing) {
+      await sendEmail({
+        to: email,
+        subject: 'Confirm your Habesha Events newsletter subscription',
+        label: 'newsletter confirmation',
+        html: emailLayout(`
+          <p>Please confirm that you'd like to receive the Habesha Events newsletter.</p>
+          <p><a href="${escapeHtml(confirmUrl(email))}" style="color: #004D2C; font-weight: bold;">Confirm my subscription</a></p>
+          <p>If you didn't sign up, ignore this email and you won't hear from us.</p>
+        `),
+      });
+    }
+    // Same reply whether or not the address was already subscribed.
+    res.status(202).json({ status: 'confirm_sent', message: 'Check your email to confirm your subscription.' });
   } catch (error) {
-    console.error('Newsletter signup error:', error);
+    await reportError('Newsletter signup error', error);
     res.status(500).json({ error: 'Failed to subscribe' });
+  }
+});
+
+// POST /api/newsletter/confirm - { email, token } from the confirmation email
+app.post('/api/newsletter/confirm', async (req, res) => {
+  const email = asString(req.body?.email).toLowerCase();
+  const token = asString(req.body?.token);
+  if (!email || email.length > 254 || !EMAIL_RE.test(email) || !token || !safeEqual(token, confirmToken(email))) {
+    return res.status(400).json({ error: 'This confirmation link is invalid.' });
+  }
+  try {
+    await prisma.subscriber.upsert({ where: { email }, update: {}, create: { email } });
+    res.json({ status: 'subscribed', message: 'Subscribed' });
+  } catch (error) {
+    await reportError('Newsletter confirm error', error);
+    res.status(500).json({ error: 'Failed to confirm subscription' });
   }
 });
 
@@ -876,7 +970,7 @@ app.post('/api/newsletter/unsubscribe', async (req, res) => {
     }
     res.json({ message: 'If that address is subscribed, we have emailed it an unsubscribe link.' });
   } catch (error) {
-    console.error('Newsletter unsubscribe error:', error);
+    await reportError('Newsletter unsubscribe error', error);
     res.status(500).json({ error: 'Failed to unsubscribe' });
   }
 });
@@ -896,10 +990,10 @@ app.post('/api/admin/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const token = jwt.sign({ id: admin.id, email: admin.email }, JWT_SECRET, { expiresIn: '7d' });
+    const token = signAdminToken(admin);
     res.json({ token });
   } catch (error) {
-    console.error('Login error:', error);
+    await reportError('Login error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -934,10 +1028,70 @@ app.post('/api/admin/signup', async (req, res) => {
       data: { email, password: await bcrypt.hash(password, 10) },
     });
 
-    const token = jwt.sign({ id: admin.id, email: admin.email }, JWT_SECRET, { expiresIn: '7d' });
+    const token = signAdminToken(admin);
     res.status(201).json({ token });
   } catch (error) {
-    console.error('Signup error:', error);
+    await reportError('Signup error', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/admin/forgot-password - { email }: emails a reset link (same reply for unknown emails)
+app.post('/api/admin/forgot-password', async (req, res) => {
+  const email = asString(req.body?.email);
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  if (!getMailTransporter()) {
+    return res.status(503).json({ error: `Password reset by email isn't set up yet. Contact ${SUPPORT_EMAIL}.` });
+  }
+  try {
+    const admin = await prisma.admin.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+    if (admin) {
+      const link = `${frontendUrl()}/admin/reset-password?token=${encodeURIComponent(signResetToken(admin))}`;
+      await sendEmail({
+        to: admin.email,
+        subject: 'Reset your Habesha Events admin password',
+        label: `password reset for admin ${admin.id}`,
+        html: emailLayout(`
+          <p>Someone asked to reset the password for this admin account.</p>
+          <p><a href="${escapeHtml(link)}" style="color: #004D2C; font-weight: bold;">Choose a new password</a></p>
+          <p>This link works once and expires in 30 minutes. If you didn't ask for it, ignore this email: your password won't change.</p>
+        `),
+      });
+    }
+    res.json({ message: "If that email belongs to an admin, we've sent it a reset link. It expires in 30 minutes." });
+  } catch (error) {
+    await reportError('Forgot password error', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/admin/reset-password - { token, password }
+app.post('/api/admin/reset-password', async (req, res) => {
+  const token = asString(req.body?.token);
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 8 || password.length > 200) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  }
+  try {
+    const admin = token ? await findResetAdmin(token) : null;
+    if (!admin) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.' });
+    }
+    await prisma.admin.update({ where: { id: admin.id }, data: { password: await bcrypt.hash(password, 10) } });
+    await sendEmail({
+      to: admin.email,
+      subject: 'Your Habesha Events admin password was changed',
+      label: `password changed for admin ${admin.id}`,
+      html: emailLayout(`
+        <p>The password for this admin account was just changed, and every device that was logged in has been logged out.</p>
+        <p>If this wasn't you, contact <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a> right away.</p>
+      `),
+    });
+    res.json({ message: 'Password updated. You can now log in.' });
+  } catch (error) {
+    await reportError('Reset password error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -951,7 +1105,7 @@ app.get('/api/admin/events/pending', authenticateToken, async (req, res) => {
     });
     res.json(events);
   } catch (error) {
-    console.error('Pending events error:', error);
+    await reportError('Pending events error', error);
     res.status(500).json({ error: 'Failed to fetch pending events' });
   }
 });
@@ -963,7 +1117,7 @@ app.get('/api/admin/events/all', authenticateToken, async (req, res) => {
     });
     res.json(events);
   } catch (error) {
-    console.error('All events error:', error);
+    await reportError('All events error', error);
     res.status(500).json({ error: 'Failed to fetch all events' });
   }
 });
@@ -987,7 +1141,7 @@ const setEventStatus = (status) => async (req, res) => {
     if (isNotFound(error)) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    console.error(`Set status ${status} error:`, error);
+    await reportError(`Set status ${status} error`, error);
     res.status(500).json({ error: 'Failed to update event status' });
   }
 };
@@ -1024,7 +1178,7 @@ app.put('/api/admin/events/:id', authenticateToken, async (req, res) => {
     const event = await prisma.event.update({ where: { id }, data });
     res.json(event);
   } catch (error) {
-    console.error('Update event error:', error);
+    await reportError('Update event error', error);
     res.status(500).json({ error: 'Failed to update event' });
   }
 });
@@ -1056,7 +1210,7 @@ app.delete('/api/admin/events/:id', authenticateToken, async (req, res) => {
     if (isNotFound(error)) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    console.error('Delete event error:', error);
+    await reportError('Delete event error', error);
     res.status(500).json({ error: 'Failed to delete event' });
   }
 });
@@ -1074,7 +1228,7 @@ app.get('/api/admin/tickets/:code', authenticateToken, async (req, res) => {
     }
     res.json(toAdminTicket(ticket));
   } catch (error) {
-    console.error('Admin ticket lookup error:', error);
+    await reportError('Admin ticket lookup error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -1111,7 +1265,7 @@ app.post('/api/admin/tickets/:code/check-in', authenticateToken, async (req, res
     }
     res.json(toAdminTicket(updated));
   } catch (error) {
-    console.error('Check-in error:', error);
+    await reportError('Check-in error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -1122,7 +1276,7 @@ app.get('/api/admin/subscribers', authenticateToken, async (req, res) => {
     const subscribers = await prisma.subscriber.findMany({ orderBy: { created_at: 'desc' } });
     res.json(subscribers.map((sub) => ({ ...sub, unsubscribe_url: unsubscribeUrl(sub.email) })));
   } catch (error) {
-    console.error('Subscribers error:', error);
+    await reportError('Subscribers error', error);
     res.status(500).json({ error: 'Failed to fetch subscribers' });
   }
 });
@@ -1139,7 +1293,7 @@ app.delete('/api/admin/subscribers/:id', authenticateToken, async (req, res) => 
     if (isNotFound(error)) {
       return res.status(404).json({ error: 'Subscriber not found' });
     }
-    console.error('Remove subscriber error:', error);
+    await reportError('Remove subscriber error', error);
     res.status(500).json({ error: 'Failed to remove subscriber' });
   }
 });
@@ -1188,14 +1342,14 @@ app.get('/sitemap.xml', async (req, res) => {
     res.header('Content-Type', 'application/xml');
     res.send(xml);
   } catch (error) {
-    console.error('Sitemap error:', error);
+    await reportError('Sitemap error', error);
     res.status(500).send('Error generating sitemap');
   }
 });
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 // eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
+app.use(async (err, req, res, next) => {
   if (err instanceof HttpError) {
     return res.status(err.status).json({ error: err.message });
   }
@@ -1205,7 +1359,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'Request body is too large' });
   }
-  console.error('Unhandled error:', err);
+  await reportError('Unhandled error', err);
   res.status(500).json({ error: 'Internal server error' });
 });
 

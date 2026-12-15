@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import LegalLayout, { LegalSection, SUPPORT_EMAIL } from '../components/LegalLayout';
+import LegalLayout, { LegalSection } from '../components/LegalLayout';
+import { SUPPORT_EMAIL } from '../utils/config';
 
-// REVIEW BEFORE LAUNCH: the refund rules under "Refunds and cancellations" are a sensible
-// default, not a decision the owner has made. Confirm them (and the time limits), add your
-// registered business name and address, and ideally have a lawyer read this page.
+// Refund rules confirmed by the owner (December 2026). Add the registered company name and
+// street address once the business is registered, and ideally have a lawyer read this page.
 const Terms = () => (
   <LegalLayout
     title="Terms of Service"
@@ -11,8 +11,8 @@ const Terms = () => (
   >
     <LegalSection title="About Habesha Events">
       <p>
-        Habesha Events (&ldquo;we&rdquo;, &ldquo;us&rdquo;) lists Ethiopian cultural events and sells tickets for some of
-        them. Events are organized by independent organizers, not by Habesha Events, unless we say otherwise. By using
+        Habesha Events (&ldquo;we&rdquo;, &ldquo;us&rdquo;), based in Addis Ababa, Ethiopia, lists Ethiopian cultural
+        events and sells tickets for some of them. Events are organized by independent organizers, not by Habesha Events, unless we say otherwise. By using
         the site you agree to these terms.
       </p>
     </LegalSection>

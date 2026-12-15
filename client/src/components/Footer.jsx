@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { SUPPORT_EMAIL } from '../utils/config';
 
 const Footer = () => {
   const { t } = useTranslation();
@@ -61,10 +62,10 @@ const Footer = () => {
 
           {/* Contact + copyright */}
           <a
-            href="mailto:support@habeshaevents.com"
+            href={`mailto:${SUPPORT_EMAIL}`}
             className="text-[11px] font-bold text-white/45 hover:text-gold transition-colors shrink-0"
           >
-            support@habeshaevents.com
+            {SUPPORT_EMAIL}
           </a>
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 shrink-0">
             {t('footer.energy')} &nbsp;|&nbsp; © 2026 Habesha Events

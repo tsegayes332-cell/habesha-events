@@ -19,6 +19,9 @@ const PurchaseTicket = lazy(() => import('./pages/PurchaseTicket'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const Terms = lazy(() => import('./pages/Terms'));
 const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
+const NewsletterConfirm = lazy(() => import('./pages/NewsletterConfirm'));
+const AdminForgotPassword = lazy(() => import('./pages/AdminForgotPassword'));
+const AdminResetPassword = lazy(() => import('./pages/AdminResetPassword'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 const AppShell = () => {
@@ -44,11 +47,14 @@ const AppShell = () => {
             <Route path="/submit" element={<SubmitEvent />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/signup" element={<AdminSignup />} />
+            <Route path="/admin/forgot-password" element={<AdminForgotPassword />} />
+            <Route path="/admin/reset-password" element={<AdminResetPassword />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
             <Route path="/ticket-success" element={<TicketSuccess />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
+            <Route path="/newsletter/confirm" element={<NewsletterConfirm />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

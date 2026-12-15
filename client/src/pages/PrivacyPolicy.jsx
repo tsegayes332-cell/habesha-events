@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import LegalLayout, { LegalSection, SUPPORT_EMAIL } from '../components/LegalLayout';
+import LegalLayout, { LegalSection } from '../components/LegalLayout';
+import { SUPPORT_EMAIL } from '../utils/config';
 
-// REVIEW BEFORE LAUNCH: this describes what the site's code does today. Check the retention
-// periods and response time below, add your registered business name and address, and update
-// this page whenever you add a new service that receives visitors' data.
+// This describes what the site's code does today. Update it whenever a new service receives
+// visitors' data, and add the registered company name and street address once registered.
 const PrivacyPolicy = () => (
   <LegalLayout
     title="Privacy Policy"
@@ -11,7 +11,7 @@ const PrivacyPolicy = () => (
   >
     <LegalSection title="Who we are">
       <p>
-        Habesha Events (&ldquo;we&rdquo;, &ldquo;us&rdquo;) runs this website, where people discover Ethiopian cultural
+        Habesha Events (&ldquo;we&rdquo;, &ldquo;us&rdquo;), based in Addis Ababa, Ethiopia, runs this website, where people discover Ethiopian cultural
         events, organizers list their events, and visitors buy tickets. This policy explains what we collect when you
         use the site and what we do with it.
       </p>
@@ -29,7 +29,8 @@ const PrivacyPolicy = () => (
           you upload. Your email address is not shown on the public site.
         </li>
         <li>
-          <strong>When you join the newsletter:</strong> your email address.
+          <strong>When you join the newsletter:</strong> your email address. We first email you a link to confirm
+          it&rsquo;s really you.
         </li>
         <li>
           <strong>Site administrators:</strong> email address and password. Passwords are stored only as a secure hash.
@@ -64,6 +65,10 @@ const PrivacyPolicy = () => (
         <li><strong>Our database provider</strong> stores the site&rsquo;s data.</li>
         <li><strong>Cloudinary</strong> stores event images.</li>
         <li><strong>Google (Gmail)</strong> delivers the emails we send you.</li>
+        <li>
+          <strong>Sentry</strong> receives technical details when something on the site goes wrong, such as the page
+          and the error message, so we can fix it. We don&rsquo;t send it your payment details.
+        </li>
       </ul>
       <p>We may also disclose information when the law requires it, or to protect people&rsquo;s safety.</p>
     </LegalSection>

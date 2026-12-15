@@ -125,8 +125,9 @@ const Home = () => {
     event.preventDefault();
     setNewsletterStatus('sending');
     try {
-      await axios.post(`${(import.meta.env.VITE_API_URL || '')}/api/newsletter`, { email: newsletterEmail });
-      setNewsletterStatus('done');
+      const res = await axios.post(`${(import.meta.env.VITE_API_URL || '')}/api/newsletter`, { email: newsletterEmail });
+      // 'confirm_sent': we emailed a confirmation link; 'subscribed': signed up directly
+      setNewsletterStatus(res.data?.status === 'confirm_sent' ? 'confirm' : 'done');
       setNewsletterEmail('');
     } catch {
       setNewsletterStatus('error');
@@ -636,8 +637,10 @@ const Home = () => {
           <p className="text-white mb-12 max-w-xl mx-auto">
             {t('home.newsletter_sub')}
           </p>
-          {newsletterStatus === 'done' ? (
-            <p className="text-xl font-playfair font-black text-gold">{t('home.newsletter_success')}</p>
+          {newsletterStatus === 'done' || newsletterStatus === 'confirm' ? (
+            <p role="status" className="text-xl font-playfair font-black text-gold">
+              {newsletterStatus === 'confirm' ? t('home.newsletter_check_email') : t('home.newsletter_success')}
+            </p>
           ) : (
             <form className="flex flex-col sm:flex-row gap-4 max-w-lg mx-auto" onSubmit={handleNewsletterSubmit}>
               <input

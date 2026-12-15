@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 import { formatEthiopianDate, formatEthiopianTime } from '../utils/ethiopianCalendar';
+import { SUPPORT_EMAIL } from '../utils/config';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 const POLL_INTERVAL_MS = 3000;
@@ -119,7 +120,7 @@ const TicketSuccess = () => {
           <button onClick={checkAgain} className="btn-primary">{t('success.check_again')}</button>
           <Link to={eventLink} className="btn-secondary">{t('success.back_to_event')}</Link>
         </div>
-        <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers')}</p>
+        <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers', { email: SUPPORT_EMAIL })}</p>
       </StatusCard>
     );
   } else if (state === 'failed') {
@@ -142,7 +143,7 @@ const TicketSuccess = () => {
         message={t('success.not_found_msg')}
       >
         <Link to="/browse" className="btn-primary">{t('success.more_vibes')}</Link>
-        <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers')}</p>
+        <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers', { email: SUPPORT_EMAIL })}</p>
       </StatusCard>
     );
   } else {
@@ -214,7 +215,7 @@ const TicketSuccess = () => {
         </div>
 
         <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.3em]">
-          {t('success.contact_keepers')}
+          {t('success.contact_keepers', { email: SUPPORT_EMAIL })}
         </p>
       </div>
     );

@@ -124,6 +124,11 @@ const AdminLogin = () => {
                     className="habesha-input w-full pl-12 py-4 text-base"
                   />
                 </div>
+                <div className="mt-2 text-right">
+                  <Link to="/admin/forgot-password" className="text-xs font-bold text-imperial-green/70 hover:text-imperial-green">
+                    Forgot password?
+                  </Link>
+                </div>
               </div>
 
               <button

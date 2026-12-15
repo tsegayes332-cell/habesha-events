@@ -2,7 +2,6 @@ import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 
 export const LEGAL_LAST_UPDATED = 'December 15, 2026';
-export const SUPPORT_EMAIL = 'support@habeshaevents.com';
 
 export const LegalSection = ({ title, children }) => (
   <section className="space-y-3">

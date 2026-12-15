@@ -39,7 +39,8 @@ npm install
 - Create a `.env` file in the `server` folder (use `.env.example` as a guide).
 - Set your `DATABASE_URL` (PostgreSQL).
 - Set `JWT_SECRET` for authentication.
-- Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for email. Without them the site still works, but sends no email: no tickets to buyers, no updates to organizers and no newsletter unsubscribe links.
+- Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for email. Without them the site still works, but sends no email: no tickets to buyers, no updates to organizers, no password resets, and newsletter signups skip the confirmation email. `SUPPORT_EMAIL` (server) and `VITE_SUPPORT_EMAIL` (client) set the help address shown to customers; the server defaults to `EMAIL_USER`.
+- Optional error tracking: create a free project at sentry.io and set its DSN as `SENTRY_DSN` (server) and `VITE_SENTRY_DSN` (client). Without them nothing is loaded or sent.
 - To create the first admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before seeding. Without them no admin is created. Later admins can sign up at `/admin/signup` with `ADMIN_INVITE_CODE`.
 
 #### Database Migration & Seeding
@@ -79,13 +80,16 @@ npm run dev
 - `POST /api/tickets/purchase`: Hold seats and start a Chapa checkout.
 - `GET|POST /api/tickets/verify`: Chapa callback / webhook; confirms the payment with Chapa.
 - `GET /api/tickets/:code`: Ticket status for the buyer's confirmation page.
-- `POST /api/newsletter`: Newsletter signup.
+- `POST /api/newsletter`: Newsletter signup. With email set up, it emails a confirmation link instead of subscribing at once.
+- `POST /api/newsletter/confirm`: `{ email, token }` from the confirmation link.
 - `POST /api/newsletter/unsubscribe`: With `{ email, token }` from a signed link, unsubscribes at once; with just `{ email }`, emails that address a signed link.
 - `GET /sitemap.xml`: Dynamic sitemap for search engines.
 
 ### Admin Endpoints (Requires JWT)
 - `POST /api/admin/login`: Authenticate admin and return JWT.
 - `POST /api/admin/signup`: Create an admin (requires `ADMIN_INVITE_CODE`).
+- `POST /api/admin/forgot-password`: Email a password reset link (valid 30 minutes, works once).
+- `POST /api/admin/reset-password`: `{ token, password }`; also logs the admin out on every device.
 - `GET /api/admin/events/pending`: Fetch all events awaiting review.
 - `GET /api/admin/events/all`: Fetch all events in the system.
 - `PUT /api/admin/events/:id/approve`: Set event status to "approved" and email the organizer.
@@ -114,7 +118,7 @@ Whichever you choose, run `npx prisma db push` against the production database a
 
 Page-view statistics use Vercel Web Analytics (no cookies). Turn it on under the project's **Analytics** tab in Vercel; until then nothing is collected.
 
-Before launch, review `client/src/pages/PrivacyPolicy.jsx` and `client/src/pages/Terms.jsx`. Both describe what the code does today, but the refund rules, data retention and business details are the owner's decisions.
+`client/src/pages/PrivacyPolicy.jsx` and `client/src/pages/Terms.jsx` describe what the code does today. Update them when a new service starts receiving visitors' data.
 
 ### Frontend (Vercel)
 1. Push your code to GitHub.
