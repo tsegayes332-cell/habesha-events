@@ -54,6 +54,7 @@ i18n
       en: {
         translation: {
           nav: {
+            menu: 'Menu',
             home: 'Home',
             browse: 'Browse',
             submit: 'Submit Event',
@@ -84,6 +85,9 @@ i18n
             chip_live: 'Live sets'
           },
           home: {
+            events_error: 'We couldn\'t load upcoming events',
+            no_upcoming: 'No upcoming events yet',
+            no_upcoming_sub: 'New events are added all the time. Hosting something? Submit it and it could be the first one here.',
             featured_title: 'Featured',
             featured_highlight: 'Events',
             featured_subtitle: 'Hand-picked experiences waiting for you across the motherland.',
@@ -141,6 +145,10 @@ i18n
             events_heading: 'What\'s next on the culture'
           },
           browse: {
+            load_error: 'We couldn\'t load events',
+            load_more_error: 'We couldn\'t load more events.',
+            search_label: 'Search events',
+            close_filters: 'Close filters',
             title: 'Explore the',
             highlight: 'Vibe',
             search_placeholder: 'Search by keyword, city, or energy...',
@@ -175,6 +183,12 @@ i18n
             load_more: 'Load more'
           },
           submit: {
+            ticket_price: 'Ticket price (ETB)',
+            ticket_capacity: 'Tickets available',
+            capacity_placeholder: 'No limit',
+            image_preview: 'Cover image preview',
+            remove_image: 'Remove image',
+            uploading: 'Uploading {{progress}}%',
             title: 'Host Your Own',
             highlight: 'Experience',
             subtitle: 'Join the most exclusive cultural community in Ethiopia. Share your festivals, summits, and gatherings with those seeking the extraordinary.',
@@ -209,6 +223,9 @@ i18n
             browse_events: 'Explore Experiences'
           },
           event: {
+            load_error: 'We couldn\'t load this event',
+            not_found_title: 'Event not found',
+            not_found_msg: 'This event may have been removed, or the link may be wrong.',
             get_tickets: 'Secure Access',
             add_calendar: 'Add to Calendar',
             organizer: 'The Host',
@@ -252,6 +269,8 @@ i18n
             error_msg: 'Something went wrong'
           },
           footer: {
+            terms: 'Terms',
+            nav_label: 'Footer',
             desc: 'The premier platform for discovering and managing Ethiopian cultural experiences, festivals, and modern gatherings.',
             platform: 'Platform',
             company: 'Company',
@@ -279,6 +298,7 @@ i18n
             energy: 'Made with Ethiopian Energy'
           },
           purchase: {
+            agree: 'By paying, you agree to our <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.',
             title: 'Access Not Required',
             subtitle: 'This event is open for all seekers of the night.',
             back: 'Back to Journey',
@@ -318,6 +338,61 @@ i18n
             check_again: 'Check again',
             back_to_event: 'Back to event',
             link_copied: 'Event link copied'
+          },
+          not_found: {
+            title: 'Page not found',
+            message: 'The page you\'re looking for doesn\'t exist or has moved. Check the link, or try one of these instead.',
+            home: 'Go to home page',
+            browse: 'Browse events'
+          },
+          errors: {
+            connection_hint: 'Check your internet connection and try again. If it keeps happening, please try again in a few minutes.',
+            try_again: 'Try again',
+            crash_title: 'Something went wrong',
+            crash_msg: 'An unexpected error occurred. Try refreshing the page, or go back to the home page.'
+          },
+          loading: {
+            title: 'Consulting the Stars',
+            subtitle: 'Preparing your journey...'
+          },
+          validation: {
+            title_required: 'Event title is required',
+            description_required: 'Description is required',
+            description_short: 'Description must be at least 50 characters (currently {{count}})',
+            category_required: 'Choose a category',
+            price_positive: 'Ticket price must be more than 0',
+            price_or_link: 'Add a ticket price, or a ticket link below',
+            capacity_whole: 'Tickets available must be a whole number above 0',
+            url_format: 'Link must start with http:// or https://',
+            city_required: 'Choose a city',
+            location_required: 'Venue is required',
+            start_required: 'Start date and time are required',
+            end_after_start: 'End must be after the start',
+            organizer_required: 'Your name or organization is required',
+            email_required: 'Email is required',
+            email_invalid: 'Enter a valid email address, like name@example.com',
+            upload_unavailable: 'Image upload is not available right now. You can submit the event without an image.',
+            upload_not_image: 'Please choose an image file (PNG, JPG or WebP).',
+            upload_too_large: 'Image must be smaller than 10 MB.',
+            upload_failed: 'The image didn\'t upload. Check your connection and try again.',
+            upload_unreadable: 'We couldn\'t read that image. Try a different file.',
+            submit_failed: 'We couldn\'t submit your event. Please try again.',
+            submit_offline: 'We couldn\'t reach the server. Check your connection and try again.'
+          },
+          legal: {
+            english_only: 'This page is available in English only.'
+          },
+          unsubscribe: {
+            title: 'Unsubscribe from the newsletter',
+            done_title: 'You\'re unsubscribed',
+            done_msg: 'You won\'t receive the Habesha Events newsletter any more.',
+            link_sent_title: 'Check your email',
+            link_sent_msg: 'If that address is on our list, we\'ve emailed it a link to confirm. It may take a few minutes to arrive.',
+            confirm_msg: 'Stop sending the newsletter to',
+            request_msg: 'Enter your email address and we\'ll send you a link to unsubscribe.',
+            email_label: 'Email address',
+            confirm_btn: 'Unsubscribe',
+            request_btn: 'Email me a link'
           },
           data: {
             cities: {
@@ -365,6 +440,7 @@ i18n
       am: {
         translation: {
           nav: {
+            menu: 'ማውጫ',
             home: 'መነሻ',
             browse: 'ዝግጅቶች',
             submit: 'ዝግጅት ያክሉ',
@@ -395,6 +471,9 @@ i18n
             chip_live: 'ቀጥታ ትርዒቶች'
           },
           home: {
+            events_error: 'መጪ ዝግጅቶችን መጫን አልተቻለም',
+            no_upcoming: 'ገና መጪ ዝግጅት የለም',
+            no_upcoming_sub: 'አዳዲስ ዝግጅቶች በየጊዜው ይጨመራሉ። ዝግጅት አለዎት? ያስገቡት፤ እዚህ የመጀመሪያው ሊሆን ይችላል።',
             featured_title: 'ተለይተው',
             featured_highlight: 'የወጡ',
             featured_subtitle: 'በመላው ሀገሪቱ የሚጠብቁዎት በጥንቃቄ የተመረጡ ተሞክሮዎች።',
@@ -452,6 +531,10 @@ i18n
             events_heading: 'የባህል ቀጣይ ዝግጅቶች'
           },
           browse: {
+            load_error: 'ዝግጅቶችን መጫን አልተቻለም',
+            load_more_error: 'ተጨማሪ ዝግጅቶችን መጫን አልተቻለም።',
+            search_label: 'ዝግጅቶችን ይፈልጉ',
+            close_filters: 'ማጣሪያውን ዝጋ',
             title: 'ድባቡን',
             highlight: 'ይመርምሩ',
             search_placeholder: 'በቁልፍ ቃል፣ በከተማ ወይም በድባብ ይፈልጉ...',
@@ -486,6 +569,12 @@ i18n
             load_more: 'ተጨማሪ ያሳዩ'
           },
           submit: {
+            ticket_price: 'የቲኬት ዋጋ (ብር)',
+            ticket_capacity: 'ያሉ የቲኬቶች ብዛት',
+            capacity_placeholder: 'ገደብ የለውም',
+            image_preview: 'የሽፋን ምስል ቅድመ እይታ',
+            remove_image: 'ምስሉን አስወግድ',
+            uploading: 'በመጫን ላይ {{progress}}%',
             title: 'የራስዎን',
             highlight: 'ተሞክሮ ያዘጋጁ',
             subtitle: 'በኢትዮጵያ ውስጥ ያሉ ልዩ የባህል ማህበረሰቦችን ይቀላቀሉ። የእርስዎን ፌስቲቫሎች እና ስብሰባዎች ለሌሎች ያጋሩ።',
@@ -520,6 +609,9 @@ i18n
             browse_events: 'ተሞክሮዎችን ይመርምሩ'
           },
           event: {
+            load_error: 'ዝግጅቱን መጫን አልተቻለም',
+            not_found_title: 'ዝግጅቱ አልተገኘም',
+            not_found_msg: 'ዝግጅቱ ተሰርዞ ሊሆን ይችላል ወይም ሊንኩ የተሳሳተ ሊሆን ይችላል።',
             get_tickets: 'ቲኬት ይቁረጡ',
             add_calendar: 'ወደ ካላንደር ያክሉ',
             organizer: 'አዘጋጁ',
@@ -563,6 +655,8 @@ i18n
             error_msg: 'ችግር ተፈጥሯል'
           },
           footer: {
+            terms: 'ውሎች',
+            nav_label: 'የግርጌ ማውጫ',
             desc: 'በኢትዮጵያ ውስጥ ያሉ የባህል ተሞክሮዎችን፣ ፌስቲቫሎችን እና ዘመናዊ ስብሰባዎችን ለማግኘት እና ለማስተዳደር ቀዳሚው መድረክ።',
             platform: 'መድረክ',
             company: 'ኩባንያ',
@@ -590,6 +684,7 @@ i18n
             energy: 'በኢትዮጵያ ጉልበት ተሰርቷል'
           },
           purchase: {
+            agree: 'በመክፈል በ<terms>የአገልግሎት ውሎቻችን</terms> እና በ<privacy>የግላዊነት ፖሊሲያችን</privacy> ይስማማሉ።',
             title: 'የመግቢያ ፈቃድ',
             subtitle: 'ይህ ዝግጅት ለሁሉም የምሽቱ ተሳታፊዎች ክፍት ነው።',
             back: 'ወደ ጉዞው ተመለስ',
@@ -629,6 +724,61 @@ i18n
             check_again: 'እንደገና ይመልከቱ',
             back_to_event: 'ወደ ዝግጅቱ ተመለስ',
             link_copied: 'የዝግጅቱ ሊንክ ተቀድቷል'
+          },
+          not_found: {
+            title: 'ገጹ አልተገኘም',
+            message: 'የፈለጉት ገጽ የለም ወይም ተዛውሯል። ሊንኩን ያረጋግጡ ወይም ከታች ካሉት አንዱን ይምረጡ።',
+            home: 'ወደ መነሻ ገጽ',
+            browse: 'ዝግጅቶችን ይመልከቱ'
+          },
+          errors: {
+            connection_hint: 'የኢንተርኔት ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ። ችግሩ ከቀጠለ ከጥቂት ደቂቃዎች በኋላ ይሞክሩ።',
+            try_again: 'እንደገና ይሞክሩ',
+            crash_title: 'ችግር ተፈጥሯል',
+            crash_msg: 'ያልተጠበቀ ስህተት ተፈጥሯል። ገጹን ያድሱ ወይም ወደ መነሻ ገጽ ይመለሱ።'
+          },
+          loading: {
+            title: 'በመጫን ላይ',
+            subtitle: 'እባክዎ ይጠብቁ...'
+          },
+          validation: {
+            title_required: 'የዝግጅቱ ርዕስ ያስፈልጋል',
+            description_required: 'መግለጫ ያስፈልጋል',
+            description_short: 'መግለጫው ቢያንስ 50 ፊደላት መሆን አለበት (አሁን {{count}})',
+            category_required: 'ምድብ ይምረጡ',
+            price_positive: 'የቲኬት ዋጋ ከ0 በላይ መሆን አለበት',
+            price_or_link: 'የቲኬት ዋጋ ወይም ከታች የቲኬት ሊንክ ያስገቡ',
+            capacity_whole: 'የቲኬቶች ብዛት ከ0 በላይ ሙሉ ቁጥር መሆን አለበት',
+            url_format: 'ሊንኩ በ http:// ወይም https:// መጀመር አለበት',
+            city_required: 'ከተማ ይምረጡ',
+            location_required: 'ቦታው ያስፈልጋል',
+            start_required: 'የመጀመሪያ ቀን እና ሰዓት ያስፈልጋል',
+            end_after_start: 'የማብቂያ ጊዜ ከመጀመሪያው በኋላ መሆን አለበት',
+            organizer_required: 'የእርስዎ ወይም የድርጅትዎ ስም ያስፈልጋል',
+            email_required: 'ኢሜል ያስፈልጋል',
+            email_invalid: 'ትክክለኛ ኢሜል ያስገቡ (ለምሳሌ name@example.com)',
+            upload_unavailable: 'ምስል መጫን አሁን አይቻልም። ዝግጅቱን ያለ ምስል ማስገባት ይችላሉ።',
+            upload_not_image: 'እባክዎ የምስል ፋይል ይምረጡ (PNG፣ JPG ወይም WebP)።',
+            upload_too_large: 'ምስሉ ከ10 MB ያነሰ መሆን አለበት።',
+            upload_failed: 'ምስሉ አልተጫነም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።',
+            upload_unreadable: 'ምስሉን ማንበብ አልተቻለም። ሌላ ፋይል ይሞክሩ።',
+            submit_failed: 'ዝግጅትዎን ማስገባት አልተቻለም። እንደገና ይሞክሩ።',
+            submit_offline: 'ከሰርቨሩ ጋር መገናኘት አልተቻለም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።'
+          },
+          legal: {
+            english_only: 'ይህ ገጽ በእንግሊዝኛ ብቻ ይገኛል።'
+          },
+          unsubscribe: {
+            title: 'ከዜና መጽሔቱ ይውጡ',
+            done_title: 'ከዝርዝሩ ወጥተዋል',
+            done_msg: 'ከዚህ በኋላ የሀበሻ ኢቨንትስ ዜና መጽሔት አይደርስዎትም።',
+            link_sent_title: 'ኢሜልዎን ይመልከቱ',
+            link_sent_msg: 'አድራሻው በዝርዝራችን ውስጥ ካለ የማረጋገጫ ሊንክ ልከናል። ለመድረስ ጥቂት ደቂቃዎች ሊወስድ ይችላል።',
+            confirm_msg: 'ዜና መጽሔቱ ወደዚህ አድራሻ መላክ ይቁም፦',
+            request_msg: 'ኢሜል አድራሻዎን ያስገቡ፤ ከዝርዝሩ መውጫ ሊንክ እንልክልዎታለን።',
+            email_label: 'ኢሜል አድራሻ',
+            confirm_btn: 'ከዝርዝሩ ውጣ',
+            request_btn: 'ሊንክ ላክልኝ'
           },
           data: {
             cities: {
@@ -676,11 +826,16 @@ i18n
     }
   });
 
-i18n.on('languageChanged', (lng) => {
-  dayjs.locale(lng.startsWith('am') ? 'am' : 'en');
-});
+// Keep dayjs and <html lang> in step with the UI language (screen readers use lang to pick a voice).
+const applyLanguage = (lng) => {
+  const code = lng?.startsWith('am') ? 'am' : 'en';
+  dayjs.locale(code);
+  if (typeof document !== 'undefined') document.documentElement.lang = code;
+};
+
+i18n.on('languageChanged', applyLanguage);
 
 // Set initial locale
-dayjs.locale(i18n.language?.startsWith('am') ? 'am' : 'en');
+applyLanguage(i18n.language);
 
 export default i18n;

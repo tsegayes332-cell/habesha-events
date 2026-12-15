@@ -96,6 +96,9 @@ const TicketCheck = ({ onUnauthorized }) => {
           <input
             value={code}
             onChange={(event) => setCode(event.target.value)}
+            aria-label="Ticket code"
+            autoComplete="off"
+            spellCheck={false}
             placeholder="Ticket code, e.g. HE-AB12CD34EF"
             className="habesha-input w-full pl-12 py-4 text-base font-mono uppercase"
           />
@@ -227,8 +230,8 @@ const SubscribersPanel = ({ onUnauthorized }) => {
 
   const downloadCsv = () => {
     const rows = [
-      ['email', 'subscribed_at'],
-      ...subscribers.map((item) => [item.email, new Date(item.created_at).toISOString()]),
+      ['email', 'subscribed_at', 'unsubscribe_url'],
+      ...subscribers.map((item) => [item.email, new Date(item.created_at).toISOString(), item.unsubscribe_url || '']),
     ];
     const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -252,6 +255,10 @@ const SubscribersPanel = ({ onUnauthorized }) => {
         <div className="text-sm font-semibold text-charcoal/60">
           <span className="text-2xl font-playfair font-black text-imperial-green">{subscribers.length}</span>{' '}
           {subscribers.length === 1 ? 'subscriber' : 'subscribers'}
+          <p className="mt-2 max-w-md text-xs font-medium text-charcoal/50">
+            Include each person's unsubscribe link (the CSV's last column) in every newsletter. Anyone can also
+            unsubscribe at {window.location.origin}/unsubscribe.
+          </p>
         </div>
         {subscribers.length > 0 && (
           <div className="flex flex-wrap gap-3">

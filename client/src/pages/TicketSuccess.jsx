@@ -153,19 +153,19 @@ const TicketSuccess = () => {
             <CheckCircle className="w-20 h-20" />
           </div>
 
-          <h1 className="text-5xl md:text-7xl font-playfair font-black text-imperial-green italic leading-tight">{t('success.title')}</h1>
+          <h1 className="text-4xl sm:text-5xl md:text-7xl font-playfair font-black text-imperial-green italic leading-tight">{t('success.title')}</h1>
           <p className="text-xl text-charcoal/60 font-medium max-w-xl mx-auto italic">{t('success.subtitle')}</p>
         </div>
 
-        <div className="habesha-card p-10 md:p-16 border-gold/40 shadow-gold relative overflow-hidden bg-white/80 backdrop-blur-md">
+        <div className="habesha-card p-5 sm:p-10 md:p-16 border-gold/40 shadow-gold relative overflow-hidden bg-white/80 backdrop-blur-md">
           <div className="absolute top-0 right-0 w-40 h-40 bg-gold/5 rounded-full -mr-20 -mt-20"></div>
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-12 text-left">
             <div className="space-y-10">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.3em] text-imperial-green/60 mb-4">{t('success.voucher_code')}</p>
-                <div className="flex items-center space-x-3">
-                  <div className="bg-habesha-white px-8 py-4 rounded-button border-2 border-dashed border-gold/40 font-mono text-3xl font-black text-imperial-green tracking-widest">
+                <div className="flex items-center">
+                  <div className="bg-habesha-white px-4 sm:px-8 py-4 rounded-button border-2 border-dashed border-gold/40 font-mono text-2xl sm:text-3xl font-black text-imperial-green tracking-wider sm:tracking-widest whitespace-nowrap select-all">
                     {ticket.ticket_code}
                   </div>
                 </div>
@@ -197,7 +197,7 @@ const TicketSuccess = () => {
             <div className="flex flex-col gap-5 flex-shrink-0">
               <Link
                 to="/browse"
-                className="btn-primary flex items-center justify-center space-x-4 px-10 h-[64px] font-playfair italic text-lg"
+                className="btn-primary flex items-center justify-center space-x-4 px-6 sm:px-10 h-[64px] font-playfair italic text-lg"
               >
                 <span>{t('success.more_vibes')}</span>
                 <ArrowRight className="w-6 h-6" />

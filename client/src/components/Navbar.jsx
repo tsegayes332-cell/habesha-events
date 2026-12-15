@@ -84,7 +84,8 @@ const Navbar = () => {
                   ? 'bg-white/80 text-imperial-green'
                   : 'bg-white/12 text-white border-white/20'
               }`}
-              title="Switch language"
+              title={i18n.language?.startsWith('am') ? 'Switch to English' : 'ወደ አማርኛ ቀይር'}
+              aria-label={i18n.language?.startsWith('am') ? 'Switch to English' : 'ወደ አማርኛ ቀይር'}
             >
               <Globe className="w-4 h-4" />
               <span>{i18n.language?.startsWith('am') ? 'EN' : 'AM'}</span>
@@ -103,7 +104,8 @@ const Navbar = () => {
                 scrolled || !isHome ? 'bg-imperial-green text-white' : 'bg-white/12 text-white'
               }`}
               onClick={() => setMobileOpen((open) => !open)}
-              aria-label="Toggle menu"
+              aria-label={t('nav.menu')}
+              aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>

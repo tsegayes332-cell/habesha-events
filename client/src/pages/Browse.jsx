@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import EventCard from '../components/EventCard';
+import ErrorCard from '../components/ErrorCard';
 
 // ── Cultural Helpers ───────────────────────────────────────────────────────────
 const TibebDivider = ({ id = 'tibeb' }) => (
@@ -158,6 +159,8 @@ const Browse = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [fetchError, setFetchError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
   const skipFirstSearch = useRef(true);
 
@@ -168,6 +171,7 @@ const Browse = () => {
     const fetchEvents = async () => {
       if (page === 1) setLoading(true);
       else setLoadingMore(true);
+      setFetchError(false);
       try {
         const params = {};
         ['search', 'city', 'category', 'is_free', 'date_range', 'sort'].forEach((key) => {
@@ -184,8 +188,12 @@ const Browse = () => {
       } catch (err) {
         console.error('Failed to fetch events:', err);
         if (!cancelled) {
-          setEvents((prev) => (page === 1 ? [] : prev));
-          setTotal(0);
+          // Keep already-loaded results when "load more" fails; otherwise show the error state.
+          if (page === 1) {
+            setEvents([]);
+            setTotal(0);
+          }
+          setFetchError(true);
         }
       } finally {
         if (!cancelled) {
@@ -198,7 +206,7 @@ const Browse = () => {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, page]);
+  }, [searchParams, page, reloadKey]);
 
   // Debounce search input → URL (avoids an API call per keystroke)
   useEffect(() => {
@@ -295,6 +303,7 @@ const Browse = () => {
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder={t('browse.search_placeholder')}
+                  aria-label={t('browse.search_label')}
                   className="w-full bg-transparent p-0 text-sm text-charcoal placeholder:text-charcoal/35 focus:outline-none"
                 />
               </div>
@@ -347,6 +356,7 @@ const Browse = () => {
                 <select
                   value={sort}
                   onChange={(event) => updateFilters({ sort: event.target.value })}
+                  aria-label={t('browse.sort_by')}
                   className="bg-transparent text-imperial-green focus:outline-none"
                 >
                   <option value="soonest">{t('browse.soonest')}</option>
@@ -359,6 +369,8 @@ const Browse = () => {
               <div className="flex justify-center py-20">
                 <div className="h-10 w-10 animate-spin rounded-full border-4 border-imperial-green/20 border-t-imperial-green" />
               </div>
+            ) : fetchError && events.length === 0 ? (
+              <ErrorCard message={t('browse.load_error')} onRetry={() => setReloadKey((k) => k + 1)} />
             ) : events.length === 0 ? (
               <div className="editorial-panel rounded-[32px] p-12 text-center">
                 <div className="mx-auto inline-flex h-20 w-20 items-center justify-center rounded-full bg-imperial-green/5 text-imperial-green">
@@ -383,7 +395,14 @@ const Browse = () => {
                     </div>
                   ))}
                 </div>
-                {total > events.length && (
+                {fetchError ? (
+                  <div role="alert" className="flex flex-col items-center gap-4 pt-12 text-center">
+                    <p className="text-sm font-bold text-patriot-red">{t('browse.load_more_error')}</p>
+                    <button onClick={() => setReloadKey((k) => k + 1)} className="btn-outline-gold rounded-full px-8 py-4 text-xs">
+                      {t('errors.try_again')}
+                    </button>
+                  </div>
+                ) : total > events.length && (
                   <div className="flex justify-center pt-12">
                     <button
                       onClick={loadMore}
@@ -409,7 +428,7 @@ const Browse = () => {
           <button
             className="absolute inset-0 bg-charcoal/45 backdrop-blur-sm"
             onClick={() => setIsFilterOpen(false)}
-            aria-label="Close filters"
+            aria-label={t('browse.close_filters')}
           />
           <div className="absolute inset-x-0 bottom-0 max-h-[86vh] overflow-y-auto rounded-t-[34px] bg-white p-6">
             <div className="mb-6 flex items-center justify-between">
@@ -424,7 +443,7 @@ const Browse = () => {
               <button
                 onClick={() => setIsFilterOpen(false)}
                 className="rounded-full bg-habesha-white p-3 text-imperial-green"
-                aria-label="Close filters"
+                aria-label={t('browse.close_filters')}
               >
                 <X className="w-5 h-5" />
               </button>

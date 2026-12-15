@@ -97,29 +97,33 @@ const AdminSignup = () => {
 
             <form onSubmit={handleSubmit} className="mt-8 space-y-6">
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="signup-email" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Email
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="signup-email"
+                    autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     required
-                    placeholder="your@email.com"
+                    placeholder="you@example.com"
                     className="habesha-input w-full pl-12 py-4 text-base"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="signup-invite" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Admin Invite Code
                 </label>
                 <div className="relative">
                   <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="signup-invite"
+                    autoComplete="off"
                     type="text"
                     value={inviteCode}
                     onChange={(event) => setInviteCode(event.target.value)}
@@ -131,12 +135,16 @@ const AdminSignup = () => {
               </div>
 
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="signup-password" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Password
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="signup-password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    aria-describedby="signup-password-hint"
                     type="password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
@@ -145,15 +153,19 @@ const AdminSignup = () => {
                     className="habesha-input w-full pl-12 py-4 text-base"
                   />
                 </div>
+                <p id="signup-password-hint" className="mt-2 text-xs text-charcoal/50">At least 8 characters.</p>
               </div>
 
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="signup-confirm" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Confirm Password
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="signup-confirm"
+                    autoComplete="new-password"
+                    minLength={8}
                     type="password"
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}

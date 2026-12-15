@@ -7,8 +7,8 @@ import { Upload, CheckCircle, AlertCircle, Loader2, X } from 'lucide-react';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-const FieldError = ({ message }) =>
-  message ? <p className="text-patriot-red text-[10px] font-black uppercase tracking-widest">{message}</p> : null;
+const FieldError = ({ name, message }) =>
+  message ? <p id={`field-${name}-error`} role="alert" className="text-patriot-red text-[10px] font-black uppercase tracking-widest">{message}</p> : null;
 
 const categories = ['Music', 'Tech', 'Sports', 'Culture', 'Food', 'Business', 'Art', 'Education'];
 const cities = ['Addis Ababa', 'Dire Dawa', 'Mekelle', 'Gondar', 'Bahir Dar', 'Hawassa', 'Adama', 'Jimma', 'Dessie', 'Shashemene', 'Arba Minch', 'Hosaena', 'Sodo', 'Harar', 'Jijiga', 'Assosa', 'Gambela', 'Semera'];
@@ -53,42 +53,41 @@ const SubmitEvent = () => {
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.title) newErrors.title = 'Event title is required';
-    if (!formData.description) {
-      newErrors.description = 'Description is required';
-    } else if (formData.description.length < 50) {
-      newErrors.description = 'Description must be at least 50 characters';
+    if (!formData.title.trim()) newErrors.title = t('validation.title_required');
+    if (!formData.description.trim()) {
+      newErrors.description = t('validation.description_required');
+    } else if (formData.description.trim().length < 50) {
+      newErrors.description = t('validation.description_short', { count: formData.description.trim().length });
     }
-    if (!formData.category) newErrors.category = 'Category is required';
-    if (!formData.city) newErrors.city = 'City is required';
-    if (!formData.location_name) newErrors.location_name = 'Location name is required';
-    if (!formData.start_date) newErrors.start_date = 'Start date is required';
-    if (formData.start_date && formData.end_date && formData.end_date < formData.start_date) {
-      newErrors.end_date = 'End date must be after the start date';
-    }
-    if (!formData.organizer_name) newErrors.organizer_name = 'Organizer name is required';
-    if (!formData.organizer_email) {
-      newErrors.organizer_email = 'Organizer email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.organizer_email)) {
-      newErrors.organizer_email = 'Invalid email address';
-    }
-
+    if (!formData.category) newErrors.category = t('validation.category_required');
     if (!formData.is_free) {
       if (formData.ticket_price !== '' && !(Number(formData.ticket_price) > 0)) {
-        newErrors.ticket_price = 'Ticket price must be more than 0';
+        newErrors.ticket_price = t('validation.price_positive');
       } else if (!formData.ticket_price && !formData.ticket_url) {
-        newErrors.ticket_price = 'Add a ticket price, or a ticket link below';
+        newErrors.ticket_price = t('validation.price_or_link');
       }
       if (formData.ticket_capacity !== '' && !(Number.isInteger(Number(formData.ticket_capacity)) && Number(formData.ticket_capacity) > 0)) {
-        newErrors.ticket_capacity = 'Capacity must be a whole number above 0';
+        newErrors.ticket_capacity = t('validation.capacity_whole');
       }
     }
     if (formData.ticket_url && !/^https?:\/\/\S+$/i.test(formData.ticket_url)) {
-      newErrors.ticket_url = 'Link must start with http:// or https://';
+      newErrors.ticket_url = t('validation.url_format');
+    }
+    if (!formData.city) newErrors.city = t('validation.city_required');
+    if (!formData.location_name.trim()) newErrors.location_name = t('validation.location_required');
+    if (!formData.start_date) newErrors.start_date = t('validation.start_required');
+    if (formData.start_date && formData.end_date && formData.end_date < formData.start_date) {
+      newErrors.end_date = t('validation.end_after_start');
+    }
+    if (!formData.organizer_name.trim()) newErrors.organizer_name = t('validation.organizer_required');
+    if (!formData.organizer_email.trim()) {
+      newErrors.organizer_email = t('validation.email_required');
+    } else if (!/\S+@\S+\.\S+/.test(formData.organizer_email)) {
+      newErrors.organizer_email = t('validation.email_invalid');
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
   };
 
   const handleImageUpload = (e) => {
@@ -101,15 +100,16 @@ const SubmitEvent = () => {
     const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
     if (!cloudName || !uploadPreset) {
-      setUploadError('Image upload is not configured. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      console.warn('Image upload disabled: set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET.');
+      setUploadError(t('validation.upload_unavailable'));
       return;
     }
     if (!file.type.startsWith('image/')) {
-      setUploadError('Please choose an image file.');
+      setUploadError(t('validation.upload_not_image'));
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError('Image must be smaller than 10MB.');
+      setUploadError(t('validation.upload_too_large'));
       return;
     }
 
@@ -164,7 +164,7 @@ const SubmitEvent = () => {
       })
       .catch(err => {
         console.error('Upload error details:', JSON.stringify(err.response?.data || err.message, null, 2));
-        setUploadError('Failed to upload image. Please try again.');
+        setUploadError(t('validation.upload_failed'));
       })
       .finally(() => {
         setUploading(false);
@@ -173,7 +173,7 @@ const SubmitEvent = () => {
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      setUploadError('Failed to read image file. Please try again.');
+      setUploadError(t('validation.upload_unreadable'));
       setUploading(false);
     };
 
@@ -184,8 +184,12 @@ const SubmitEvent = () => {
     e.preventDefault();
     setSubmitError('');
 
-    if (!validate()) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    const validationErrors = validate();
+    const firstInvalid = Object.keys(validationErrors)[0];
+    if (firstInvalid) {
+      const field = document.getElementById(`field-${firstInvalid}`);
+      field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      field?.focus({ preventScroll: true });
       return;
     }
 
@@ -196,7 +200,7 @@ const SubmitEvent = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.error('Submission error:', err);
-      let errorMsg = 'Failed to submit event. Please try again.';
+      let errorMsg = err.response ? t('validation.submit_failed') : t('validation.submit_offline');
       if (err.response?.data?.error) {
         errorMsg = typeof err.response.data.error === 'string' 
           ? err.response.data.error 
@@ -304,51 +308,61 @@ const SubmitEvent = () => {
                 
                 <div className="space-y-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.event_title')}</label>
+                    <label htmlFor="field-title" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.event_title')}</label>
                     <input 
                       type="text" 
+                      id="field-title"
                       name="title"
+                      aria-invalid={errors.title ? true : undefined}
+                      aria-describedby={errors.title ? 'field-title-error' : undefined}
                       value={formData.title}
                       onChange={handleChange}
                       placeholder="e.g. Moonlight Jazz Festival"
                       className={`habesha-input w-full text-lg ${errors.title ? 'border-patriot-red focus:border-patriot-red' : ''}`}
                     />
-                    {errors.title && <p className="text-patriot-red text-[10px] font-black uppercase tracking-widest">{errors.title}</p>}
+                    <FieldError name="title" message={errors.title} />
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.description')}</label>
+                    <label htmlFor="field-description" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.description')}</label>
                     <textarea 
+                      id="field-description"
                       name="description"
+                      aria-invalid={errors.description ? true : undefined}
+                      aria-describedby={errors.description ? 'field-description-error' : undefined}
                       value={formData.description}
                       onChange={handleChange}
                       rows="5"
                       placeholder="Tell us the story of this night (min 50 chars)..."
                       className={`habesha-input w-full text-lg resize-none ${errors.description ? 'border-patriot-red focus:border-patriot-red' : ''}`}
                     ></textarea>
-                    {errors.description && <p className="text-patriot-red text-[10px] font-black uppercase tracking-widest">{errors.description}</p>}
+                    <FieldError name="description" message={errors.description} />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.category')}</label>
+                      <label htmlFor="field-category" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.category')}</label>
                       <select 
+                        id="field-category"
                         name="category"
+                        aria-invalid={errors.category ? true : undefined}
+                        aria-describedby={errors.category ? 'field-category-error' : undefined}
                         value={formData.category}
                         onChange={handleChange}
                         className="habesha-input w-full"
                       >
                         <option value="">{t('browse.category')}</option>
-                        {categories.map(c => <option key={c} value={c} className="bg-white text-charcoal">{c}</option>)}
+                        {categories.map(c => <option key={c} value={c} className="bg-white text-charcoal">{t(`data.categories.${c}`, { defaultValue: c })}</option>)}
                       </select>
-                      <FieldError message={errors.category} />
+                      <FieldError name="category" message={errors.category} />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.price_model')}</label>
-                      <div className="flex bg-cotton-cream border border-imperial-green/10 p-1.5 rounded-button h-[54px]">
+                      <p id="price-model-label" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.price_model')}</p>
+                      <div role="group" aria-labelledby="price-model-label" className="flex bg-cotton-cream border border-imperial-green/10 p-1.5 rounded-button h-[54px]">
                         <button 
                           type="button"
                           onClick={() => setFormData(prev => ({ ...prev, is_free: true }))}
+                          aria-pressed={formData.is_free}
                           className={`flex-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${formData.is_free ? 'bg-gold text-white shadow-gold' : 'text-charcoal/20'}`}
                         >
                           {t('submit.free_event')}
@@ -356,6 +370,7 @@ const SubmitEvent = () => {
                         <button 
                           type="button"
                           onClick={() => setFormData(prev => ({ ...prev, is_free: false }))}
+                          aria-pressed={!formData.is_free}
                           className={`flex-1 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${!formData.is_free ? 'bg-gold text-white shadow-gold' : 'text-charcoal/20'}`}
                         >
                           {t('submit.paid_event')}
@@ -367,10 +382,13 @@ const SubmitEvent = () => {
                   {!formData.is_free && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in slide-in-from-top-4 duration-300">
                       <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">Ticket Price (ETB)</label>
+                        <label htmlFor="field-ticket_price" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.ticket_price')}</label>
                         <input 
                           type="number" 
+                          id="field-ticket_price"
                           name="ticket_price"
+                          aria-invalid={errors.ticket_price ? true : undefined}
+                          aria-describedby={errors.ticket_price ? 'field-ticket_price-error' : undefined}
                           value={formData.ticket_price}
                           onChange={handleChange}
                           placeholder="0"
@@ -378,37 +396,43 @@ const SubmitEvent = () => {
                           step="any"
                           className="habesha-input w-full"
                         />
-                        <FieldError message={errors.ticket_price} />
+                        <FieldError name="ticket_price" message={errors.ticket_price} />
                       </div>
                       <div className="space-y-2">
-                        <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">Max Sanctuary Capacity</label>
+                        <label htmlFor="field-ticket_capacity" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.ticket_capacity')}</label>
                         <input 
                           type="number" 
+                          id="field-ticket_capacity"
                           name="ticket_capacity"
+                          aria-invalid={errors.ticket_capacity ? true : undefined}
+                          aria-describedby={errors.ticket_capacity ? 'field-ticket_capacity-error' : undefined}
                           value={formData.ticket_capacity}
                           onChange={handleChange}
-                          placeholder="Infinite"
+                          placeholder={t('submit.capacity_placeholder')}
                           min="1"
                           step="1"
                           className="habesha-input w-full"
                         />
-                        <FieldError message={errors.ticket_capacity} />
+                        <FieldError name="ticket_capacity" message={errors.ticket_capacity} />
                       </div>
                     </div>
                   )}
 
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.ticket_url')}</label>
+                    <label htmlFor="field-ticket_url" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.ticket_url')}</label>
                     <input
                       type="url"
+                      id="field-ticket_url"
                       name="ticket_url"
+                      aria-invalid={errors.ticket_url ? true : undefined}
+                      aria-describedby={errors.ticket_url ? 'field-ticket_url-error' : undefined}
                       value={formData.ticket_url}
                       onChange={handleChange}
                       placeholder="https://"
                       className={`habesha-input w-full ${errors.ticket_url ? 'border-patriot-red focus:border-patriot-red' : ''}`}
                     />
                     <p className="text-charcoal/40 text-[10px] font-black uppercase tracking-widest">{t('submit.ticket_url_hint')}</p>
-                    <FieldError message={errors.ticket_url} />
+                    <FieldError name="ticket_url" message={errors.ticket_url} />
                   </div>
                 </div>
               </div>
@@ -422,27 +446,27 @@ const SubmitEvent = () => {
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.city')}</label>
-                    <select name="city" value={formData.city} onChange={handleChange} className="habesha-input w-full">
+                    <label htmlFor="field-city" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.city')}</label>
+                    <select id="field-city" name="city" aria-invalid={errors.city ? true : undefined} aria-describedby={errors.city ? 'field-city-error' : undefined} value={formData.city} onChange={handleChange} className="habesha-input w-full">
                       <option value="">{t('submit.city')}</option>
-                      {cities.map(c => <option key={c} value={c} className="bg-white text-charcoal">{c}</option>)}
+                      {cities.map(c => <option key={c} value={c} className="bg-white text-charcoal">{t(`data.cities.${c}`, { defaultValue: c })}</option>)}
                     </select>
-                    <FieldError message={errors.city} />
+                    <FieldError name="city" message={errors.city} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.location_name')}</label>
-                    <input type="text" name="location_name" value={formData.location_name} onChange={handleChange} placeholder="Millennium Hall" className="habesha-input w-full" />
-                    <FieldError message={errors.location_name} />
+                    <label htmlFor="field-location_name" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.location_name')}</label>
+                    <input type="text" id="field-location_name" name="location_name" aria-invalid={errors.location_name ? true : undefined} aria-describedby={errors.location_name ? 'field-location_name-error' : undefined} value={formData.location_name} onChange={handleChange} placeholder="Millennium Hall" className="habesha-input w-full" />
+                    <FieldError name="location_name" message={errors.location_name} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.start_date')}</label>
-                    <input type="datetime-local" name="start_date" value={formData.start_date} onChange={handleChange} className="habesha-input w-full" />
-                    <FieldError message={errors.start_date} />
+                    <label htmlFor="field-start_date" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.start_date')}</label>
+                    <input type="datetime-local" id="field-start_date" name="start_date" aria-invalid={errors.start_date ? true : undefined} aria-describedby={errors.start_date ? 'field-start_date-error' : undefined} value={formData.start_date} onChange={handleChange} className="habesha-input w-full" />
+                    <FieldError name="start_date" message={errors.start_date} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.end_date')}</label>
-                    <input type="datetime-local" name="end_date" value={formData.end_date} onChange={handleChange} min={formData.start_date || undefined} className="habesha-input w-full" />
-                    <FieldError message={errors.end_date} />
+                    <label htmlFor="field-end_date" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.end_date')}</label>
+                    <input type="datetime-local" id="field-end_date" name="end_date" aria-invalid={errors.end_date ? true : undefined} aria-describedby={errors.end_date ? 'field-end_date-error' : undefined} value={formData.end_date} onChange={handleChange} min={formData.start_date || undefined} className="habesha-input w-full" />
+                    <FieldError name="end_date" message={errors.end_date} />
                   </div>
                 </div>
                 <p className="text-charcoal/50 text-xs font-semibold">{t('submit.time_hint')}</p>
@@ -456,14 +480,15 @@ const SubmitEvent = () => {
                 </h2>
                 
                 <div className="space-y-2">
-                   <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.event_image')}</label>
+                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.event_image')}</p>
                    <div className="relative group border-2 border-dashed border-imperial-green/10 rounded-card p-10 bg-cotton-cream flex flex-col items-center justify-center min-h-[300px] transition-all hover:bg-white/80">
                       {formData.image_url ? (
                         <div className="relative w-full aspect-video rounded-button overflow-hidden border border-imperial-green/10 shadow-imperial">
-                           <img src={formData.image_url} alt="Cover Preview" className="w-full h-full object-cover" />
+                           <img src={formData.image_url} alt={t('submit.image_preview')} className="w-full h-full object-cover" />
                            <button 
                             type="button" 
                             onClick={() => setFormData(prev => ({ ...prev, image_url: '' }))}
+                            aria-label={t('submit.remove_image')}
                             className="absolute top-4 right-4 bg-charcoal/80 text-gold p-3 rounded-full border border-gold/40 backdrop-blur-md"
                            >
                             <X className="w-5 h-5" />
@@ -472,7 +497,7 @@ const SubmitEvent = () => {
                       ) : uploading ? (
                         <div className="text-center space-y-6">
                            <Loader2 className="w-12 h-12 text-imperial-green animate-spin mx-auto" />
-                           <p className="text-imperial-green font-black uppercase tracking-[0.2em] text-xs">Capturing Vision {uploadProgress}%</p>
+                           <p className="text-imperial-green font-black uppercase tracking-[0.2em] text-xs">{t('submit.uploading', { progress: uploadProgress })}</p>
                         </div>
                       ) : (
                         <label className="cursor-pointer text-center space-y-6">
@@ -483,7 +508,7 @@ const SubmitEvent = () => {
                               <p className="text-charcoal font-black text-[10px] uppercase tracking-widest">{t('submit.upload_prompt')}</p>
                               <p className="text-charcoal/20 text-xs font-black uppercase">{t('submit.upload_hint')}</p>
                            </div>
-                           <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} disabled={uploading} />
+                           <input type="file" className="sr-only" aria-label={t('submit.event_image')} accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} disabled={uploading} />
                         </label>
                       )}
                    </div>
@@ -505,14 +530,14 @@ const SubmitEvent = () => {
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_name')}</label>
-                    <input type="text" name="organizer_name" value={formData.organizer_name} onChange={handleChange} placeholder="Your Name or Org" className="habesha-input w-full" />
-                    <FieldError message={errors.organizer_name} />
+                    <label htmlFor="field-organizer_name" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_name')}</label>
+                    <input type="text" id="field-organizer_name" name="organizer_name" aria-invalid={errors.organizer_name ? true : undefined} aria-describedby={errors.organizer_name ? 'field-organizer_name-error' : undefined} value={formData.organizer_name} onChange={handleChange} placeholder="Your Name or Org" autoComplete="organization" className="habesha-input w-full" />
+                    <FieldError name="organizer_name" message={errors.organizer_name} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_email')}</label>
-                    <input type="email" name="organizer_email" value={formData.organizer_email} onChange={handleChange} placeholder="spirit@host.com" className="habesha-input w-full" />
-                    <FieldError message={errors.organizer_email} />
+                    <label htmlFor="field-organizer_email" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/40">{t('submit.organizer_email')}</label>
+                    <input type="email" id="field-organizer_email" name="organizer_email" aria-invalid={errors.organizer_email ? true : undefined} aria-describedby={errors.organizer_email ? 'field-organizer_email-error' : undefined} value={formData.organizer_email} onChange={handleChange} placeholder="you@example.com" autoComplete="email" className="habesha-input w-full" />
+                    <FieldError name="organizer_email" message={errors.organizer_email} />
                   </div>
                 </div>
               </div>

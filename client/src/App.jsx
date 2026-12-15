@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
+import { Analytics } from '@vercel/analytics/react';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -15,6 +16,10 @@ const AdminSignup = lazy(() => import('./pages/AdminSignup'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const TicketSuccess = lazy(() => import('./pages/TicketSuccess'));
 const PurchaseTicket = lazy(() => import('./pages/PurchaseTicket'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const Terms = lazy(() => import('./pages/Terms'));
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 const AppShell = () => {
   const location = useLocation();
@@ -41,10 +46,16 @@ const AppShell = () => {
             <Route path="/admin/signup" element={<AdminSignup />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
             <Route path="/ticket-success" element={<TicketSuccess />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/unsubscribe" element={<Unsubscribe />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
       </main>
       {!isAdminRoute && <Footer />}
+      {/* Cookieless page-view stats; only collects once Web Analytics is enabled for the project on Vercel. */}
+      <Analytics />
     </div>
   );
 };

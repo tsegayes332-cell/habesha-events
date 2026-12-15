@@ -331,6 +331,9 @@ const authenticateToken = (req, res, next) => {
 };
 
 // ── Email ────────────────────────────────────────────────────────────────────
+const SUPPORT_EMAIL = 'support@habeshaevents.com';
+const frontendUrl = () => (process.env.FRONTEND_URL || 'https://habeshaevents.com').replace(/\/+$/, '');
+
 let mailTransporter = null;
 const getMailTransporter = () => {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return null;
@@ -338,44 +341,104 @@ const getMailTransporter = () => {
     mailTransporter = nodemailer.createTransport({
       service: 'gmail',
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+      // Fail fast instead of holding a request open if Gmail is unreachable.
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
   }
   return mailTransporter;
 };
 
-async function sendTicketEmail(ticket) {
+const emailLayout = (body) => `
+  <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px; max-width: 560px;">
+    <h2 style="color: #004D2C;">Habesha Events</h2>
+    ${body}
+    <p style="color: #64748b; font-size: 12px; margin-top: 24px;">Questions? Email <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>
+  </div>
+`;
+
+// Sends one email. Never throws: email problems must not break the request that triggered them.
+async function sendEmail({ to, subject, html, label }) {
   const transporter = getMailTransporter();
   if (!transporter) {
-    console.warn(`EMAIL_USER/EMAIL_PASS not set; no confirmation email sent for ${ticket.ticket_code}`);
-    return;
+    console.warn(`EMAIL_USER/EMAIL_PASS not set; skipped email: ${label}`);
+    return false;
   }
-  const { event } = ticket;
   try {
-    await transporter.sendMail({
-      from: `"Habesha Events" <${process.env.EMAIL_USER}>`,
-      to: ticket.buyer_email,
-      subject: `Ticket Confirmed: ${event.title}`,
-      html: `
-        <div style="font-family: sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
-          <h2 style="color: #004D2C;">Habesha Events</h2>
-          <p>Hello <strong>${escapeHtml(ticket.buyer_name)}</strong>,</p>
-          <p>Your payment was successful! Your ticket for <strong>${escapeHtml(event.title)}</strong> is confirmed.</p>
-          <div style="background: #f8fafc; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            <p><strong>Ticket Code:</strong> <span style="font-family: monospace; font-size: 1.2rem;">${escapeHtml(ticket.ticket_code)}</span></p>
-            <p><strong>Quantity:</strong> ${ticket.quantity}</p>
-            <p><strong>Date:</strong> ${escapeHtml(formatEAT(event.start_date))} (Addis Ababa time)</p>
-            <p><strong>Location:</strong> ${escapeHtml(event.location_name)}, ${escapeHtml(event.city)}</p>
-          </div>
-          <p>Please present this code at the entrance.</p>
-          <p>Enjoy the event!</p>
-        </div>
-      `,
-    });
-    console.log(`Confirmation email sent for ${ticket.ticket_code}`);
+    await transporter.sendMail({ from: `"Habesha Events" <${process.env.EMAIL_USER}>`, to, subject, html });
+    console.log(`Email sent: ${label}`);
+    return true;
   } catch (err) {
-    console.error('Email error:', err.message);
+    console.error(`Email error (${label}):`, err.message);
+    return false;
   }
 }
+
+function sendTicketEmail(ticket) {
+  const { event } = ticket;
+  return sendEmail({
+    to: ticket.buyer_email,
+    subject: `Ticket Confirmed: ${event.title}`,
+    label: `ticket ${ticket.ticket_code}`,
+    html: emailLayout(`
+      <p>Hello <strong>${escapeHtml(ticket.buyer_name)}</strong>,</p>
+      <p>Your payment was successful! Your ticket for <strong>${escapeHtml(event.title)}</strong> is confirmed.</p>
+      <div style="background: #f8fafc; padding: 15px; border-radius: 8px; margin: 20px 0;">
+        <p><strong>Ticket Code:</strong> <span style="font-family: monospace; font-size: 1.2rem;">${escapeHtml(ticket.ticket_code)}</span></p>
+        <p><strong>Quantity:</strong> ${ticket.quantity}</p>
+        <p><strong>Date:</strong> ${escapeHtml(formatEAT(event.start_date))} (Addis Ababa time)</p>
+        <p><strong>Location:</strong> ${escapeHtml(event.location_name)}, ${escapeHtml(event.city)}</p>
+      </div>
+      <p>Please present this code at the entrance.</p>
+      <p>Enjoy the event!</p>
+    `),
+  });
+}
+
+// Keeps organizers informed: on submission, and when an admin approves or rejects their event.
+const ORGANIZER_EMAILS = {
+  received: (event) => ({
+    subject: `We received your event: ${event.title}`,
+    body: `
+      <p>Hello <strong>${escapeHtml(event.organizer_name)}</strong>,</p>
+      <p>Thanks for submitting <strong>${escapeHtml(event.title)}</strong>. Our team reviews every event before it is published.</p>
+      <p>We'll email you as soon as it has been reviewed.</p>
+    `,
+  }),
+  approved: (event) => {
+    const url = `${frontendUrl()}/events/${event.id}`;
+    return {
+      subject: `Your event is live: ${event.title}`,
+      body: `
+        <p>Hello <strong>${escapeHtml(event.organizer_name)}</strong>,</p>
+        <p>Good news: <strong>${escapeHtml(event.title)}</strong> has been approved and is now listed on Habesha Events.</p>
+        <p><a href="${escapeHtml(url)}" style="color: #004D2C; font-weight: bold;">View your event</a> and share the link with your guests.</p>
+      `,
+    };
+  },
+  rejected: (event) => ({
+    subject: `Update on your event: ${event.title}`,
+    body: `
+      <p>Hello <strong>${escapeHtml(event.organizer_name)}</strong>,</p>
+      <p>Thanks for submitting <strong>${escapeHtml(event.title)}</strong>. Unfortunately we weren't able to publish it.</p>
+      <p>If you'd like to know why, or you have updated details, contact us at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>
+    `,
+  }),
+};
+
+function sendOrganizerEmail(event, kind) {
+  if (!event.organizer_email) return Promise.resolve(false);
+  const { subject, body } = ORGANIZER_EMAILS[kind](event);
+  return sendEmail({ to: event.organizer_email, subject, html: emailLayout(body), label: `organizer ${kind} for event ${event.id}` });
+}
+
+// Newsletter unsubscribe links are signed so nobody can unsubscribe someone else's address.
+const unsubscribeToken = (email) =>
+  crypto.createHmac('sha256', process.env.JWT_SECRET).update(`newsletter-unsubscribe:${email}`).digest('base64url');
+
+const unsubscribeUrl = (email) =>
+  `${frontendUrl()}/unsubscribe?email=${encodeURIComponent(email)}&token=${unsubscribeToken(email)}`;
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
@@ -620,6 +683,7 @@ app.post('/api/events/submit', async (req, res) => {
     const event = await prisma.event.create({
       data: { ...data, status: 'pending' },
     });
+    await sendOrganizerEmail(event, 'received');
     res.status(201).json(event);
   } catch (error) {
     console.error('Error submitting event:', error);
@@ -750,6 +814,48 @@ app.post('/api/newsletter', async (req, res) => {
   }
 });
 
+// POST /api/newsletter/unsubscribe
+//   { email, token } - one-click unsubscribe from a signed link
+//   { email }        - emails that address a signed link (same reply whether or not it is subscribed)
+app.post('/api/newsletter/unsubscribe', async (req, res) => {
+  const email = asString(req.body?.email).toLowerCase();
+  const token = asString(req.body?.token);
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+
+  try {
+    if (token) {
+      if (!safeEqual(token, unsubscribeToken(email))) {
+        return res.status(400).json({ error: 'This unsubscribe link is invalid.' });
+      }
+      await prisma.subscriber.deleteMany({ where: { email } });
+      return res.json({ message: 'Unsubscribed' });
+    }
+
+    if (!getMailTransporter()) {
+      return res.status(503).json({ error: `We can't send email right now. Contact ${SUPPORT_EMAIL} to unsubscribe.` });
+    }
+    const subscriber = await prisma.subscriber.findUnique({ where: { email } });
+    if (subscriber) {
+      await sendEmail({
+        to: email,
+        subject: 'Unsubscribe from Habesha Events',
+        label: `unsubscribe link for subscriber ${subscriber.id}`,
+        html: emailLayout(`
+          <p>Someone (hopefully you) asked to unsubscribe this address from the Habesha Events newsletter.</p>
+          <p><a href="${escapeHtml(unsubscribeUrl(email))}" style="color: #004D2C; font-weight: bold;">Unsubscribe now</a></p>
+          <p>If you didn't ask for this, you can ignore this email.</p>
+        `),
+      });
+    }
+    res.json({ message: 'If that address is subscribed, we have emailed it an unsubscribe link.' });
+  } catch (error) {
+    console.error('Newsletter unsubscribe error:', error);
+    res.status(500).json({ error: 'Failed to unsubscribe' });
+  }
+});
+
 // ── Admin auth ───────────────────────────────────────────────────────────────
 app.post('/api/admin/login', async (req, res) => {
   const email = asString(req.body?.email);
@@ -843,7 +949,14 @@ const setEventStatus = (status) => async (req, res) => {
     return res.status(400).json({ error: 'Invalid event id' });
   }
   try {
+    const existing = await prisma.event.findUnique({ where: { id }, select: { status: true } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
     const event = await prisma.event.update({ where: { id }, data: { status } });
+    if (existing.status !== status) {
+      await sendOrganizerEmail(event, status);
+    }
     res.json(event);
   } catch (error) {
     if (isNotFound(error)) {
@@ -982,7 +1095,7 @@ app.post('/api/admin/tickets/:code/check-in', authenticateToken, async (req, res
 app.get('/api/admin/subscribers', authenticateToken, async (req, res) => {
   try {
     const subscribers = await prisma.subscriber.findMany({ orderBy: { created_at: 'desc' } });
-    res.json(subscribers);
+    res.json(subscribers.map((sub) => ({ ...sub, unsubscribe_url: unsubscribeUrl(sub.email) })));
   } catch (error) {
     console.error('Subscribers error:', error);
     res.status(500).json({ error: 'Failed to fetch subscribers' });

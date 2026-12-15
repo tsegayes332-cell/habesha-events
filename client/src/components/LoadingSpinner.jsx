@@ -1,6 +1,9 @@
+import { useTranslation } from 'react-i18next';
+
 const LoadingSpinner = () => {
+  const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center justify-center p-20">
+    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center p-20">
       <div className="relative w-20 h-20">
         {/* Decorative Outer Ring */}
         <div className="absolute inset-0 border-2 border-gold/10 rounded-full scale-125"></div>
@@ -14,8 +17,8 @@ const LoadingSpinner = () => {
       </div>
       
       <div className="mt-10 space-y-2 text-center">
-        <p className="text-gold font-playfair font-black text-xl italic tracking-widest animate-pulse uppercase">Consulting the Stars</p>
-        <p className="text-charcoal/40 font-black text-[10px] uppercase tracking-[0.3em]">Preparing your journey...</p>
+        <p className="text-gold font-playfair font-black text-xl italic tracking-widest animate-pulse uppercase">{t('loading.title')}</p>
+        <p className="text-charcoal/40 font-black text-[10px] uppercase tracking-[0.3em]">{t('loading.subtitle')}</p>
       </div>
     </div>
   );

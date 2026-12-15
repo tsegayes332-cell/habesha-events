@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { formatEthiopianDate, formatEthiopianTime } from '../utils/ethiopianCalendar';
 import LoadingSpinner from '../components/LoadingSpinner';
+import ErrorCard from '../components/ErrorCard';
+import NotFound from './NotFound';
 
 // ── Cultural Helpers ───────────────────────────────────────────────────
 const TibebDivider = ({ id = 'tibeb' }) => (
@@ -41,32 +43,46 @@ const EventDetail = () => {
   const { id } = useParams();
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null); // null | 'not_found' | 'failed'
+  const [reloadKey, setReloadKey] = useState(0);
   const [copyState, setCopyState] = useState(null);
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
+    let cancelled = false;
     const fetchEvent = async () => {
+      setLoading(true);
+      setError(null);
       try {
         // Admins previewing a pending event from the dashboard send their token.
         const token = localStorage.getItem('adminToken');
         const response = await axios.get(`${(import.meta.env.VITE_API_URL || '')}/api/events/${id}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
-        setEvent(response.data);
-        setLoading(false);
+        if (!cancelled) setEvent(response.data);
       } catch (err) {
         console.error('Error fetching event:', err);
-        setError('Event not found or failed to load.');
-        setLoading(false);
+        const status = err.response?.status;
+        if (!cancelled) setError(status === 404 || status === 400 ? 'not_found' : 'failed');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
     fetchEvent();
-  }, [id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reloadKey]);
 
   if (loading) return <div className="py-32 flex justify-center"><LoadingSpinner /></div>;
-  if (error) return <div className="text-center py-32 text-ethiopian-red font-playfair text-3xl font-black">{error}</div>;
-  if (!event) return <div className="text-center py-32 text-charcoal/50 font-playfair text-3xl font-black">Event not found</div>;
+  if (error === 'failed') {
+    return (
+      <div className="px-4 pt-28">
+        <ErrorCard message={t('event.load_error')} onRetry={() => setReloadKey((k) => k + 1)} />
+      </div>
+    );
+  }
+  if (error || !event) return <NotFound title={t('event.not_found_title')} message={t('event.not_found_msg')} />;
 
   const currentUrl = window.location.href;
   const encodedTitle = encodeURIComponent(event.title);

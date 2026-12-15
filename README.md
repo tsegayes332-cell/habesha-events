@@ -39,7 +39,7 @@ npm install
 - Create a `.env` file in the `server` folder (use `.env.example` as a guide).
 - Set your `DATABASE_URL` (PostgreSQL).
 - Set `JWT_SECRET` for authentication.
-- Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for ticket emails.
+- Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for email. Without them the site still works, but sends no email: no tickets to buyers, no updates to organizers and no newsletter unsubscribe links.
 - To create the first admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before seeding. Without them no admin is created. Later admins can sign up at `/admin/signup` with `ADMIN_INVITE_CODE`.
 
 #### Database Migration & Seeding
@@ -80,6 +80,7 @@ npm run dev
 - `GET|POST /api/tickets/verify`: Chapa callback / webhook; confirms the payment with Chapa.
 - `GET /api/tickets/:code`: Ticket status for the buyer's confirmation page.
 - `POST /api/newsletter`: Newsletter signup.
+- `POST /api/newsletter/unsubscribe`: With `{ email, token }` from a signed link, unsubscribes at once; with just `{ email }`, emails that address a signed link.
 - `GET /sitemap.xml`: Dynamic sitemap for search engines.
 
 ### Admin Endpoints (Requires JWT)
@@ -87,16 +88,18 @@ npm run dev
 - `POST /api/admin/signup`: Create an admin (requires `ADMIN_INVITE_CODE`).
 - `GET /api/admin/events/pending`: Fetch all events awaiting review.
 - `GET /api/admin/events/all`: Fetch all events in the system.
-- `PUT /api/admin/events/:id/approve`: Set event status to "approved".
-- `PUT /api/admin/events/:id/reject`: Set event status to "rejected".
+- `PUT /api/admin/events/:id/approve`: Set event status to "approved" and email the organizer.
+- `PUT /api/admin/events/:id/reject`: Set event status to "rejected" and email the organizer.
 - `PUT /api/admin/events/:id`: Update event details.
 - `DELETE /api/admin/events/:id`: Permanently delete an event (refused if it has paid tickets).
 - `GET /api/admin/tickets/:code`: Look up a ticket at the door.
 - `POST /api/admin/tickets/:code/check-in`: Check a paid ticket in (once).
-- `GET /api/admin/subscribers`: List newsletter subscribers.
+- `GET /api/admin/subscribers`: List newsletter subscribers, each with a signed `unsubscribe_url` to include in newsletters.
 - `DELETE /api/admin/subscribers/:id`: Remove a newsletter subscriber.
 
 Event times are entered and displayed in Addis Ababa time (EAT, UTC+3).
+
+Organizers are emailed when they submit an event and when it is approved or rejected.
 
 ---
 
@@ -108,6 +111,10 @@ There are two ways to deploy. Pick one:
 - **Split deployment:** the frontend on Vercel and the backend on Railway/Render, as below.
 
 Whichever you choose, run `npx prisma db push` against the production database after any schema change.
+
+Page-view statistics use Vercel Web Analytics (no cookies). Turn it on under the project's **Analytics** tab in Vercel; until then nothing is collected.
+
+Before launch, review `client/src/pages/PrivacyPolicy.jsx` and `client/src/pages/Terms.jsx`. Both describe what the code does today, but the refund rules, data retention and business details are the owner's decisions.
 
 ### Frontend (Vercel)
 1. Push your code to GitHub.

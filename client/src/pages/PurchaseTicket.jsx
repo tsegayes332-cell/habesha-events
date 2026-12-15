@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ChevronLeft, ExternalLink, Loader2, ShieldCheck, Mail, User, Phone, Ticket, Calendar, MapPin } from 'lucide-react';
 import axios from 'axios';
 import { Helmet } from 'react-helmet-async';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { formatEthiopianDate, formatEthiopianTime } from '../utils/ethiopianCalendar';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
@@ -154,12 +154,12 @@ const PurchaseTicket = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-16">
           {/* Form Side */}
           <div className="lg:col-span-2">
-            <form onSubmit={handleSubmit} className="habesha-card p-10 md:p-16 space-y-12 bg-white/80 backdrop-blur-md border-imperial-green/10 shadow-imperial">
-              <div className="flex items-center space-x-5 mb-4">
-                <div className="bg-gold p-4 rounded-xl shadow-gold">
-                  <Ticket className="w-8 h-8 text-white" />
+            <form onSubmit={handleSubmit} className="habesha-card p-5 sm:p-10 md:p-16 space-y-10 sm:space-y-12 bg-white/80 backdrop-blur-md border-imperial-green/10 shadow-imperial">
+              <div className="flex items-center gap-4 sm:gap-5 mb-4">
+                <div className="bg-gold p-3 sm:p-4 rounded-xl shadow-gold shrink-0">
+                  <Ticket className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
                 </div>
-                <h1 className="text-4xl md:text-5xl font-playfair font-black text-imperial-green tracking-tight italic">{t('purchase.secure_access')}</h1>
+                <h1 className="text-3xl sm:text-4xl md:text-5xl font-playfair font-black text-imperial-green tracking-tight italic">{t('purchase.secure_access')}</h1>
               </div>
 
               {error && (
@@ -171,13 +171,15 @@ const PurchaseTicket = () => {
 
               <div className="space-y-8">
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.name_label')}</label>
+                  <label htmlFor="buyer_name" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.name_label')}</label>
                   <div className="relative">
                     <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                     <input
                       required
                       type="text"
+                      id="buyer_name"
                       name="buyer_name"
+                      autoComplete="name"
                       maxLength={100}
                       value={formData.buyer_name}
                       onChange={handleChange}
@@ -189,13 +191,15 @@ const PurchaseTicket = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="space-y-3">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.email_label')}</label>
+                    <label htmlFor="buyer_email" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.email_label')}</label>
                     <div className="relative">
                       <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                       <input
                         required
                         type="email"
+                        id="buyer_email"
                         name="buyer_email"
+                        autoComplete="email"
                         value={formData.buyer_email}
                         onChange={handleChange}
                         placeholder="email@example.com"
@@ -205,13 +209,15 @@ const PurchaseTicket = () => {
                   </div>
 
                   <div className="space-y-3">
-                    <label className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.phone_label')}</label>
+                    <label htmlFor="buyer_phone" className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.phone_label')}</label>
                     <div className="relative">
                       <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                       <input
                         required
                         type="tel"
+                        id="buyer_phone"
                         name="buyer_phone"
+                        autoComplete="tel"
                         maxLength={30}
                         value={formData.buyer_phone}
                         onChange={handleChange}
@@ -222,15 +228,16 @@ const PurchaseTicket = () => {
                   </div>
                 </div>
 
-                <div className="p-10 bg-cotton-cream rounded-card border border-imperial-green/10 flex flex-col md:flex-row items-center justify-between gap-10">
+                <div className="p-5 sm:p-10 bg-cotton-cream rounded-card border border-imperial-green/10 flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-10">
                   <div className="text-center md:text-left space-y-4">
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.vouchers')}</p>
+                    <label htmlFor="quantity" className="block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.vouchers')}</label>
                     <div className="flex items-center space-x-4">
                       <select
+                        id="quantity"
                         name="quantity"
                         value={formData.quantity}
                         onChange={handleChange}
-                        className="bg-white px-8 py-3 rounded-button border border-imperial-green/15 font-black text-2xl text-imperial-green focus:outline-none focus:border-gold cursor-pointer"
+                        className="bg-white px-5 sm:px-8 py-3 rounded-button border border-imperial-green/15 font-black text-2xl text-imperial-green focus:outline-none focus:border-gold cursor-pointer"
                       >
                         {quantityOptions.map(n => <option key={n} value={n}>{n}</option>)}
                       </select>
@@ -239,14 +246,14 @@ const PurchaseTicket = () => {
                   </div>
                   <div className="text-center md:text-right space-y-2">
                     <p className="text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/60">{t('purchase.total')}</p>
-                    <p className="text-5xl font-playfair font-black text-imperial-green">ETB {formatPrice(price * formData.quantity)}</p>
+                    <p className="text-3xl sm:text-5xl font-playfair font-black text-imperial-green break-words">ETB {formatPrice(price * formData.quantity)}</p>
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={purchasing}
-                  className="btn-primary w-full py-6 text-xl font-playfair italic shadow-gold h-[80px] disabled:opacity-50"
+                  className="btn-primary w-full py-5 sm:py-6 text-lg sm:text-xl font-playfair italic shadow-gold min-h-[64px] sm:h-[80px] disabled:opacity-50"
                 >
                   {purchasing ? (
                     <Loader2 className="w-8 h-8 animate-spin mx-auto" />
@@ -254,6 +261,15 @@ const PurchaseTicket = () => {
                     <span>{t('purchase.manifest')}</span>
                   )}
                 </button>
+                <p className="text-center text-xs text-charcoal/55">
+                  <Trans
+                    i18nKey="purchase.agree"
+                    components={{
+                      terms: <Link to="/terms" className="font-bold text-imperial-green underline" />,
+                      privacy: <Link to="/privacy" className="font-bold text-imperial-green underline" />,
+                    }}
+                  />
+                </p>
               </div>
             </form>
           </div>

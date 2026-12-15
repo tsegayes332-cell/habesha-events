@@ -89,12 +89,14 @@ const AdminLogin = () => {
 
             <form onSubmit={handleSubmit} className="mt-8 space-y-6">
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="admin-email" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Email
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="admin-email"
+                    autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
@@ -106,12 +108,14 @@ const AdminLogin = () => {
               </div>
 
               <div>
-                <label className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
+                <label htmlFor="admin-password" className="mb-3 block text-[10px] font-black uppercase tracking-[0.2em] text-imperial-green/55">
                   Password
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-imperial-green/35" />
                   <input
+                    id="admin-password"
+                    autoComplete="current-password"
                     type="password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}

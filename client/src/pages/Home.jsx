@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import {
@@ -107,7 +107,7 @@ const ScrollProgress = () => {
 };
 
 const Home = () => {
-  const revealRefs = useRef([]);
+  const revealObserverRef = useRef(null);
   const statsRef = useRef(null);
   const [statsInView, setStatsInView] = useState(false);
   const ethDate = getEthiopianDate();
@@ -115,7 +115,8 @@ const Home = () => {
 
   // ── Live API events ───────────────────────────────────────────────
   const [liveEvents, setLiveEvents] = useState([]);
-  const [, setEventsLoading] = useState(true);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState(false);
   const [stats, setStats] = useState({ events: 0, cities: 0, categories: 0, free: 0 });
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterStatus, setNewsletterStatus] = useState('idle');
@@ -147,7 +148,10 @@ const Home = () => {
           free: all.filter((e) => e.is_free).length,
         });
       })
-      .catch((err) => console.error('Failed to load events:', err))
+      .catch((err) => {
+        console.error('Failed to load events:', err);
+        setEventsError(true);
+      })
       .finally(() => setEventsLoading(false));
   }, []);
   // ─────────────────────────────────────────────────────────────────
@@ -156,28 +160,9 @@ const Home = () => {
   const citiesCount = useCounter(stats.cities, 2000, statsInView);
   const categoriesCount = useCounter(stats.categories, 2000, statsInView);
   const freeCount = useCounter(stats.free, 2000, statsInView);
+  // Don't flash "0" while loading or when the server can't be reached.
+  const statValue = (count) => (eventsLoading ? '…' : eventsError ? '—' : String(count));
 
-  useEffect(() => {
-    const revealObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('active');
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-
-    revealRefs.current.forEach((element) => {
-      if (element) {
-        revealObserver.observe(element);
-      }
-    });
-
-    return () => revealObserver.disconnect();
-    // Re-run when events load: the events section (and its .reveal elements) only renders then.
-  }, [liveEvents.length]);
 
   useEffect(() => {
     if (!statsRef.current) return undefined;
@@ -195,11 +180,27 @@ const Home = () => {
     return () => statsObserver.disconnect();
   }, []);
 
-  const addToRefs = (element) => {
-    if (element && !revealRefs.current.includes(element)) {
-      revealRefs.current.push(element);
+  // One observer for every .reveal element. Each element is observed when it mounts, so sections
+  // that only render once events have loaded animate in too.
+  const addToRefs = useCallback((element) => {
+    if (!element) return undefined;
+    if (!revealObserverRef.current) {
+      revealObserverRef.current = new IntersectionObserver(
+        (entries, observer) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('active');
+              observer.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.12 }
+      );
     }
-  };
+    const observer = revealObserverRef.current;
+    observer.observe(element);
+    return () => observer.unobserve(element);
+  }, []);
 
   return (
     <div className="overflow-hidden">
@@ -410,10 +411,10 @@ const Home = () => {
           <div className="editorial-panel rounded-[34px] border-white/8 bg-white/8 p-8 md:p-10">
             <div className="grid gap-8 md:grid-cols-4">
               {[
-                { icon: Ticket, label: t('home.stat_events'), value: `${eventsCount}+` },
-                { icon: MapPin, label: t('home.stat_cities'), value: `${citiesCount}+` },
-                { icon: Sparkles, label: t('home.stat_categories'), value: `${categoriesCount}+` },
-                { icon: Users, label: t('home.stat_free'), value: `${freeCount}+` },
+                { icon: Ticket, label: t('home.stat_events'), value: statValue(eventsCount) },
+                { icon: MapPin, label: t('home.stat_cities'), value: statValue(citiesCount) },
+                { icon: Sparkles, label: t('home.stat_categories'), value: statValue(categoriesCount) },
+                { icon: Users, label: t('home.stat_free'), value: statValue(freeCount) },
               ].map((item, index) => (
                 <div key={item.label} className="reveal rounded-[24px] border border-white/10 bg-white/6 p-6 text-white" ref={addToRefs} style={{ transitionDelay: `${index * 0.06}s` }}>
                   <item.icon className="w-6 h-6 text-gold" />
@@ -429,7 +430,7 @@ const Home = () => {
       </section>
 
       <TibebDivider id="tibeb-cta" />
-      {liveEvents.length > 1 && (
+      {!eventsLoading && (
         <section className="overflow-hidden bg-habesha-white pb-16 pt-14">
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 mb-10">
             <div className="flex items-end justify-between gap-6">
@@ -448,39 +449,86 @@ const Home = () => {
               </Link>
             </div>
           </div>
-          <div className="marquee-shell">
-            <div className="marquee-track gap-5 pr-5">
-              {[...liveEvents, ...liveEvents].map((ev, idx) => (
-                <Link
-                  key={`${ev.id}-${idx}`}
-                  to={`/events/${ev.id}`}
-                  className="marquee-card group relative block w-[300px] h-[220px] shrink-0 overflow-hidden rounded-[24px]"
-                >
-                  {ev.image_url ? (
-                    <img
-                      src={ev.image_url}
-                      alt={ev.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-imperial-green to-charcoal text-6xl font-playfair font-black text-gold">
-                      {ev.title.charAt(0)}
+          {liveEvents.length > 1 ? (
+            <div className="marquee-shell">
+              <div className="marquee-track gap-5 pr-5">
+                {[...liveEvents, ...liveEvents].map((ev, idx) => (
+                  <Link
+                    key={`${ev.id}-${idx}`}
+                    to={`/events/${ev.id}`}
+                    className="marquee-card group relative block w-[300px] h-[220px] shrink-0 overflow-hidden rounded-[24px]"
+                  >
+                    {ev.image_url ? (
+                      <img
+                        src={ev.image_url}
+                        alt={ev.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-imperial-green to-charcoal text-6xl font-playfair font-black text-gold">
+                        {ev.title.charAt(0)}
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    <div className="absolute bottom-4 left-4 right-4">
+                      <div className="text-[10px] font-black uppercase tracking-[0.22em] text-gold">{ev.category}</div>
+                      <h3 className="mt-1 text-lg font-playfair font-black leading-tight text-white">{ev.title}</h3>
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-white/80">
+                        <MapPin className="w-3.5 h-3.5" />
+                        {ev.city}
+                      </p>
                     </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-                  <div className="absolute bottom-4 left-4 right-4">
-                    <div className="text-[10px] font-black uppercase tracking-[0.22em] text-gold">{ev.category}</div>
-                    <h3 className="mt-1 text-lg font-playfair font-black leading-tight text-white">{ev.title}</h3>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-white/80">
-                      <MapPin className="w-3.5 h-3.5" />
-                      {ev.city}
-                    </p>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : liveEvents.length === 1 ? (
+            <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
+              <Link
+                to={`/events/${liveEvents[0].id}`}
+                className="group relative block w-full max-w-[360px] h-[220px] overflow-hidden rounded-[24px]"
+              >
+                {liveEvents[0].image_url ? (
+                  <img
+                    src={liveEvents[0].image_url}
+                    alt={liveEvents[0].title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-imperial-green to-charcoal text-6xl font-playfair font-black text-gold">
+                    {liveEvents[0].title.charAt(0)}
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                <div className="absolute bottom-4 left-4 right-4">
+                  <div className="text-[10px] font-black uppercase tracking-[0.22em] text-gold">{liveEvents[0].category}</div>
+                  <h3 className="mt-1 text-lg font-playfair font-black leading-tight text-white">{liveEvents[0].title}</h3>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-white/80">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {liveEvents[0].city}
+                  </p>
+                </div>
+              </Link>
+            </div>
+          ) : (
+            <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
+              <div className="editorial-panel rounded-[30px] p-8 md:p-10 text-center">
+                <CalendarDays className="mx-auto w-8 h-8 text-gold" />
+                <h3 className="mt-4 text-2xl font-playfair font-black text-imperial-green">
+                  {eventsError ? t('home.events_error') : t('home.no_upcoming')}
+                </h3>
+                <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-charcoal/60">
+                  {eventsError ? t('errors.connection_hint') : t('home.no_upcoming_sub')}
+                </p>
+                <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <Link to="/submit" className="btn-primary rounded-full px-6 py-3 text-xs">{t('home.submit_event')}</Link>
+                  <Link to="/browse" className="btn-outline-gold rounded-full px-6 py-3 text-xs">{t('home.explore_all')}</Link>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
       <section className="py-20">
@@ -598,6 +646,8 @@ const Home = () => {
                 value={newsletterEmail}
                 onChange={(e) => setNewsletterEmail(e.target.value)}
                 placeholder={t('home.newsletter_placeholder')}
+                aria-label={t('home.newsletter_placeholder')}
+                autoComplete="email"
                 className="flex-1 rounded-full bg-white/10 border border-white/20 px-8 py-4 text-white placeholder:text-white/30 focus:outline-none focus:border-gold transition-colors"
               />
               <button

@@ -41,24 +41,32 @@ const Footer = () => {
           </div>
 
           {/* Nav links */}
-          <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <nav aria-label={t('footer.nav_label')} className="flex flex-wrap items-center gap-x-6 gap-y-2">
             {[
               { label: t('footer.link_home'), to: '/' },
               { label: t('footer.link_browse'), to: '/browse' },
               { label: t('footer.link_submit'), to: '/submit' },
+              { label: t('footer.privacy'), to: '/privacy' },
+              { label: t('footer.terms'), to: '/terms' },
             ].map((link) => (
               <Link
                 key={link.to}
                 to={link.to}
-                className="text-[11px] font-black uppercase tracking-[0.2em] text-white/45 hover:text-gold transition-colors"
+                className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60 hover:text-gold transition-colors"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
 
-          {/* Copyright */}
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/25 shrink-0">
+          {/* Contact + copyright */}
+          <a
+            href="mailto:support@habeshaevents.com"
+            className="text-[11px] font-bold text-white/45 hover:text-gold transition-colors shrink-0"
+          >
+            support@habeshaevents.com
+          </a>
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 shrink-0">
             {t('footer.energy')} &nbsp;|&nbsp; © 2026 Habesha Events
           </p>
 
