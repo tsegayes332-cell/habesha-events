@@ -11,6 +11,15 @@ const { nanoid } = require('nanoid');
 const nodemailer = require('nodemailer');
 const { Chapa } = require('chapa-nodejs');
 
+// Values pasted into a hosting dashboard often pick up stray spaces or a trailing slash,
+// which silently break payment return links, email links and the sitemap.
+for (const key of ['SERVER_URL', 'FRONTEND_URL', 'CHAPA_SECRET_KEY', 'EMAIL_USER', 'EMAIL_PASS', 'ADMIN_INVITE_CODE']) {
+  if (typeof process.env[key] === 'string') process.env[key] = process.env[key].trim();
+}
+for (const key of ['SERVER_URL', 'FRONTEND_URL']) {
+  if (process.env[key]) process.env[key] = process.env[key].replace(/\/+$/, '');
+}
+
 const app = express();
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 5000;
@@ -332,7 +341,7 @@ const authenticateToken = (req, res, next) => {
 
 // ── Email ────────────────────────────────────────────────────────────────────
 const SUPPORT_EMAIL = 'support@habeshaevents.com';
-const frontendUrl = () => (process.env.FRONTEND_URL || 'https://habeshaevents.com').replace(/\/+$/, '');
+const frontendUrl = () => process.env.FRONTEND_URL || 'https://habeshaevents.com';
 
 let mailTransporter = null;
 const getMailTransporter = () => {
@@ -1127,7 +1136,7 @@ app.get('/sitemap.xml', async (req, res) => {
       select: { id: true, created_at: true },
     });
 
-    const baseUrl = escapeHtml(process.env.FRONTEND_URL || 'https://habeshaevents.com');
+    const baseUrl = escapeHtml(frontendUrl());
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
