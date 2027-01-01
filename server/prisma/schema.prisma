@@ -45,18 +45,46 @@ model Ticket {
   quantity     Int      @default(1)
   total_price  Float
   ticket_code  String   @unique
-  status       String   @default("pending") // pending | paid | failed
+  // pending | paid | failed | refund_due (paid, but no seat was left) | refunded
+  status       String   @default("pending")
   tx_ref       String?
   created_at   DateTime @default(now())
   checked_in_at DateTime?
+  hold_expires_at DateTime? // an unpaid checkout keeps its seats until then
+  client_key   String?   // keyed hash of the buyer's IP; cleared once paid
+  paid_at      DateTime?
+  refunded_at  DateTime?
+  last_checked_at DateTime? // last time the reconcile job asked Chapa about it
+  email_sent_at DateTime?
+  email_attempts Int     @default(0)
 
   @@index([event_id, status])
+  @@index([status, created_at])
 }
 
 model Admin {
   id       Int    @id @default(autoincrement())
   email    String @unique
   password String
+}
+
+// One-time links for creating another admin. Only a hash of the code is stored.
+model AdminInvite {
+  id         Int       @id @default(autoincrement())
+  token_hash String    @unique
+  created_by String
+  created_at DateTime  @default(now())
+  expires_at DateTime
+  used_at    DateTime?
+}
+
+// Rate limit counters shared by every server instance. Keys are hashed.
+model RateLimit {
+  key         String @id
+  hits        Int
+  reset_at_ms BigInt
+
+  @@index([reset_at_ms])
 }
 
 model Subscriber {

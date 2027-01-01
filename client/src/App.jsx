@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoadingSpinner from './components/LoadingSpinner';
+import { withoutQuery } from './utils/privateUrl';
 
 const Home = lazy(() => import('./pages/Home'));
 const Browse = lazy(() => import('./pages/Browse'));
@@ -23,6 +24,8 @@ const NewsletterConfirm = lazy(() => import('./pages/NewsletterConfirm'));
 const AdminForgotPassword = lazy(() => import('./pages/AdminForgotPassword'));
 const AdminResetPassword = lazy(() => import('./pages/AdminResetPassword'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+
+const stripPrivateUrl = (event) => ({ ...event, url: withoutQuery(event.url) });
 
 const AppShell = () => {
   const location = useLocation();
@@ -61,7 +64,7 @@ const AppShell = () => {
       </main>
       {!isAdminRoute && <Footer />}
       {/* Cookieless page-view stats; only collects once Web Analytics is enabled for the project on Vercel. */}
-      <Analytics />
+      <Analytics beforeSend={stripPrivateUrl} />
     </div>
   );
 };

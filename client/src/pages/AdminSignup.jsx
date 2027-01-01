@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { AlertCircle, ArrowLeft, KeyRound, Lock, Mail, UserPlus } from 'lucide-react';
 
@@ -8,7 +8,8 @@ const AdminSignup = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const [inviteCode, setInviteCode] = useState(() => searchParams.get('invite') || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
@@ -128,7 +129,7 @@ const AdminSignup = () => {
                     value={inviteCode}
                     onChange={(event) => setInviteCode(event.target.value)}
                     required
-                    placeholder="Required invite code"
+                    placeholder="From your invite link"
                     className="habesha-input w-full pl-12 py-4 text-base"
                   />
                 </div>

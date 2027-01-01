@@ -44,8 +44,8 @@ const TicketSuccess = () => {
         setTicket(response.data);
         if (response.data.status === 'paid') {
           setState('paid');
-        } else if (response.data.status === 'failed') {
-          setState('failed');
+        } else if (['failed', 'refund_due', 'refunded'].includes(response.data.status)) {
+          setState(response.data.status);
         } else if (count + 1 < MAX_CHECKS) {
           timer = setTimeout(() => check(count + 1), POLL_INTERVAL_MS);
         } else {
@@ -120,6 +120,19 @@ const TicketSuccess = () => {
           <button onClick={checkAgain} className="btn-primary">{t('success.check_again')}</button>
           <Link to={eventLink} className="btn-secondary">{t('success.back_to_event')}</Link>
         </div>
+        <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers', { email: SUPPORT_EMAIL })}</p>
+      </StatusCard>
+    );
+  } else if (state === 'refund_due' || state === 'refunded') {
+    content = (
+      <StatusCard
+        icon={AlertCircle}
+        iconClass="bg-patriot-red/5 border-patriot-red/20 text-patriot-red"
+        title={t(`success.${state}_title`)}
+        message={t(`success.${state}_msg`)}
+      >
+        <p className="font-mono text-sm text-charcoal/50 tracking-widest">{ticketCode}</p>
+        <Link to="/browse" className="btn-primary">{t('success.more_vibes')}</Link>
         <p className="text-charcoal/45 font-black text-xs uppercase tracking-[0.2em]">{t('success.contact_keepers', { email: SUPPORT_EMAIL })}</p>
       </StatusCard>
     );

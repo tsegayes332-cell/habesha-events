@@ -10,7 +10,7 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
-import { getEthiopianDate } from '../utils/ethiopianCalendar';
+import { getEthiopianDate, getEthiopianMonthName } from '../utils/ethiopianCalendar';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 
@@ -111,7 +111,7 @@ const Home = () => {
   const statsRef = useRef(null);
   const [statsInView, setStatsInView] = useState(false);
   const ethDate = getEthiopianDate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   // ── Live API events ───────────────────────────────────────────────
   const [liveEvents, setLiveEvents] = useState([]);
@@ -265,7 +265,7 @@ const Home = () => {
                       {t('hero.cal_label')}
                     </div>
                     <div className="mt-4 text-6xl font-playfair font-black">{ethDate.day}</div>
-                    <div className="mt-1 text-lg font-semibold text-white/85">{ethDate.month}</div>
+                    <div className="mt-1 text-lg font-semibold text-white/85">{getEthiopianMonthName(ethDate.monthIndex, i18n.language)}</div>
                     <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-[10px] font-black uppercase tracking-[0.24em] text-white/72">
                       <CalendarDays className="w-3.5 h-3.5 text-gold" />
                       <span>{ethDate.year} {t('hero.cal_vibe')}</span>

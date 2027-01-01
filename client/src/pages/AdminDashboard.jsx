@@ -14,16 +14,23 @@ import {
   ExternalLink,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   LogOut,
   Mail,
+  Pencil,
   Search,
   Shield,
   Ticket,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import ErrorCard from '../components/ErrorCard';
+import EditEventDialog from '../components/admin/EditEventDialog';
+import SalesPanel from '../components/admin/SalesPanel';
+import TeamPanel from '../components/admin/TeamPanel';
 
 dayjs.extend(relativeTime);
 
@@ -33,6 +40,8 @@ const ticketStatusClass = {
   paid: 'bg-imperial-green/10 text-imperial-green border-imperial-green/20',
   pending: 'bg-gold/15 text-[#9b6c00] border-gold/30',
   failed: 'bg-patriot-red/10 text-patriot-red border-patriot-red/20',
+  refund_due: 'bg-patriot-red text-white border-patriot-red',
+  refunded: 'bg-patriot-red text-white border-patriot-red',
 };
 
 // Door check: look up a ticket code and check it in once.
@@ -119,7 +128,7 @@ const TicketCheck = ({ onUnauthorized }) => {
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-xl font-black text-charcoal">{ticket.ticket_code}</span>
             <span className={`inline-flex rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] ${ticketStatusClass[ticket.status] || ticketStatusClass.pending}`}>
-              {ticket.status}
+              {ticket.status.replace('_', ' ')}
             </span>
             {ticket.checked_in_at && (
               <span className="inline-flex rounded-full border border-charcoal/15 bg-charcoal/5 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-charcoal/70">
@@ -135,6 +144,10 @@ const TicketCheck = ({ onUnauthorized }) => {
                 {formatDateTime(ticket.event.start_date)} · {ticket.event.location_name}, {ticket.event.city}
               </div>
             </div>
+          )}
+
+          {(ticket.status === 'refunded' || ticket.status === 'refund_due') && (
+            <p role="alert" className="text-sm font-bold text-patriot-red">Not valid for entry: this payment was refunded or is awaiting a refund.</p>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 text-sm text-charcoal/70">
@@ -332,6 +345,7 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(null);
+  const [editing, setEditing] = useState(null); // the event being edited
   const navigate = useNavigate();
   const { i18n } = useTranslation();
 
@@ -342,7 +356,7 @@ const AdminDashboard = () => {
       navigate('/admin/login');
       return;
     }
-    if (activeTab === 'tickets' || activeTab === 'subscribers') {
+    if (activeTab !== 'pending' && activeTab !== 'all') {
       setLoading(false);
       return;
     }
@@ -377,7 +391,7 @@ const AdminDashboard = () => {
     navigate('/admin/login');
   }, [navigate]);
 
-  const handleAction = async (id, action) => {
+  const handleAction = async (id, action, event) => {
     const token = localStorage.getItem('adminToken');
     if (!token) {
       navigate('/admin/login');
@@ -387,6 +401,12 @@ const AdminDashboard = () => {
     if (action === 'delete') {
       const confirmed = window.confirm('Are you sure you want to permanently delete this event? This action cannot be undone.');
       if (!confirmed) return;
+    }
+    if (action === 'reject' && event?.status === 'approved') {
+      const sold = event.tickets_sold > 0
+        ? `\n\n${event.tickets_sold} ticket(s) are already sold. They stay valid and the buyers are not told. If the event is cancelled, refund them under Tickets.`
+        : '';
+      if (!window.confirm(`Hide "${event.title}" from the site and stop ticket sales? The organizer will be emailed.${sold}`)) return;
     }
 
     setActionLoading(id);
@@ -461,13 +481,13 @@ const AdminDashboard = () => {
           <div>
             <div className="section-kicker">Admin dashboard</div>
             <h1 className="mt-5 text-5xl md:text-7xl font-playfair font-black text-gold leading-[0.96]">
-              {activeTab === 'tickets' ? 'Door Check' : activeTab === 'subscribers' ? 'Newsletter' : 'Event Review'}
+              {activeTab === 'tickets' ? 'Tickets' : activeTab === 'team' ? 'Team' : activeTab === 'subscribers' ? 'Newsletter' : 'Event Review'}
             </h1>
             <div className="mt-4 h-1 w-28 rounded-full bg-gold" />
           </div>
 
           <div className="editorial-panel rounded-[24px] p-2 w-full max-w-2xl">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:justify-between gap-2 sm:gap-1 [&_svg]:shrink-0">
               <button
                 onClick={() => setActiveTab('pending')}
                 className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'pending'
@@ -513,12 +533,27 @@ const AdminDashboard = () => {
                 <Mail className="w-4 h-4" />
                 <span>Newsletter</span>
               </button>
+              <button
+                onClick={() => setActiveTab('team')}
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-3 py-4 text-xs font-black uppercase tracking-[0.14em] transition-all ${activeTab === 'team'
+                    ? 'bg-imperial-green text-white shadow-lg'
+                    : 'text-charcoal/60 hover:bg-imperial-green/5 hover:text-imperial-green'
+                  }`}
+              >
+                <Users className="w-4 h-4" />
+                <span>Team</span>
+              </button>
             </div>
           </div>
         </div>
 
         {activeTab === 'tickets' ? (
-          <TicketCheck onUnauthorized={handleLogout} />
+          <div className="space-y-8">
+            <TicketCheck onUnauthorized={handleLogout} />
+            <SalesPanel onUnauthorized={handleLogout} />
+          </div>
+        ) : activeTab === 'team' ? (
+          <TeamPanel onUnauthorized={handleLogout} />
         ) : activeTab === 'subscribers' ? (
           <SubscribersPanel onUnauthorized={handleLogout} />
         ) : loading ? (
@@ -607,6 +642,14 @@ const AdminDashboard = () => {
                         <span>{actionLoading === event.id ? 'Working...' : 'Reject'}</span>
                       </button>
 
+                      <button
+                        onClick={() => setEditing(event)}
+                        className="inline-flex items-center gap-2 rounded-2xl border border-imperial-green/15 bg-white px-5 py-3 text-xs font-black uppercase tracking-[0.18em] text-imperial-green"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        <span>Edit</span>
+                      </button>
+
                       <Link
                         to={`/events/${event.id}`}
                         target="_blank"
@@ -668,7 +711,23 @@ const AdminDashboard = () => {
                       <td className="px-6 py-5 text-sm font-semibold text-charcoal/55">
                         {formatEthiopianDate(event.start_date, i18n.language)}
                       </td>
-                      <td className="px-6 py-5 text-right">
+                      <td className="px-6 py-5">
+                        <div className="flex flex-wrap justify-end gap-2">
+                        <button
+                          onClick={() => setEditing(event)}
+                          className="inline-flex items-center gap-2 rounded-2xl border border-imperial-green/15 bg-white px-4 py-3 text-[11px] font-black uppercase tracking-[0.18em] text-imperial-green"
+                        >
+                          <Pencil className="w-4 h-4" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleAction(event.id, event.status === 'approved' ? 'reject' : 'approve', event)}
+                          disabled={actionLoading === event.id}
+                          className="inline-flex items-center gap-2 rounded-2xl border border-imperial-green/15 bg-white px-4 py-3 text-[11px] font-black uppercase tracking-[0.18em] text-imperial-green disabled:opacity-40"
+                        >
+                          {event.status === 'approved' ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          <span>{event.status === 'approved' ? 'Hide' : 'Publish'}</span>
+                        </button>
                         <button
                           onClick={() => handleAction(event.id, 'delete')}
                           disabled={actionLoading === event.id}
@@ -677,6 +736,7 @@ const AdminDashboard = () => {
                           <Trash2 className="w-4 h-4" />
                           <span>{actionLoading === event.id ? 'Working...' : 'Delete'}</span>
                         </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -703,6 +763,19 @@ const AdminDashboard = () => {
           </Link>
         </div>
       </div>
+
+      {editing && (
+        <EditEventDialog
+          key={editing.id}
+          event={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            fetchEvents();
+          }}
+          onUnauthorized={handleLogout}
+        />
+      )}
     </div>
   );
 };
