@@ -91,10 +91,30 @@ const parseTrustProxy = (value) => {
 app.disable('x-powered-by');
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5000')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
+// The site's own address always works, with and without "www".
+try {
+  const { protocol, host } = new URL(process.env.FRONTEND_URL);
+  const bareHost = host.replace(/^www\./, '');
+  allowedOrigins.add(`${protocol}//${bareHost}`).add(`${protocol}//www.${bareHost}`);
+} catch {
+  // FRONTEND_URL is missing or not a full address; only CORS_ORIGINS applies.
+}
+
+// Browsers send an Origin header even when a page posts to its own host (for example when
+// Vercel serves both the site and the API, including preview deployments).
+const isSameHost = (origin, req) => {
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+};
 
 class HttpError extends Error {
   constructor(message, status = 400) {
@@ -116,15 +136,13 @@ app.use((req, res, next) => {
 });
 
 app.use(
-  cors({
-    origin(origin, callback) {
-      // Allow same-origin / server-to-server (Chapa callbacks send no Origin header)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new HttpError('Origin not allowed', 403));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    const { origin } = req.headers;
+    // Server-to-server calls (such as Chapa's) send no Origin header
+    if (!origin || allowedOrigins.has(origin) || isSameHost(origin, req)) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    return callback(new HttpError('Origin not allowed', 403));
   })
 );
 
@@ -165,7 +183,8 @@ app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ limit: '100kb', extended: false }));
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const asString = (value) => (typeof value === 'string' ? value.trim() : '');
+// PostgreSQL can't store null characters, so they are dropped.
+const asString = (value) => (typeof value === 'string' ? value.replaceAll('\0', '').trim() : '');
 
 const parseId = (value) => {
   const id = Number(value);
@@ -225,6 +244,15 @@ const startOfTodayEAT = () => {
   return new Date(
     Date.UTC(nowEat.getUTCFullYear(), nowEat.getUTCMonth(), nowEat.getUTCDate()) - EAT_OFFSET_MS
   );
+};
+
+// The same day next month, or that month's last day when it is shorter (Jan 31 -> Feb 28).
+const oneMonthAfterTodayEAT = () => {
+  const nowEat = new Date(Date.now() + EAT_OFFSET_MS);
+  const year = nowEat.getUTCFullYear();
+  const month = nowEat.getUTCMonth() + 1;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(nowEat.getUTCDate(), lastDay)) - EAT_OFFSET_MS);
 };
 
 const formatEAT = (date) =>
@@ -1039,14 +1067,16 @@ app.get('/api/events/filter', async (req, res) => {
     } else if (dateRange === 'this_week') {
       rangeEnd = new Date(todayStart.getTime() + 7 * DAY_MS);
     } else if (dateRange === 'this_month') {
-      rangeEnd = new Date(todayStart);
-      rangeEnd.setUTCMonth(rangeEnd.getUTCMonth() + 1);
+      rangeEnd = oneMonthAfterTodayEAT();
     }
     if (rangeEnd) {
-      where.start_date = { gte: todayStart, lt: rangeEnd };
+      // Any event taking place in the range, including ones that started earlier and are still on.
+      where.start_date = { lt: rangeEnd };
+      if (includePast) where.end_date = { gte: todayStart };
     }
 
-    const orderBy = sort === 'newest' ? { created_at: 'desc' } : { start_date: 'asc' };
+    // The id settles ties, so no event repeats or goes missing between pages.
+    const orderBy = sort === 'newest' ? [{ created_at: 'desc' }, { id: 'desc' }] : [{ start_date: 'asc' }, { id: 'asc' }];
 
     const [events, total] = await Promise.all([
       prisma.event.findMany({ where, orderBy, skip, take }),
@@ -1813,6 +1843,10 @@ app.use(async (err, req, res, next) => {
   }
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'Request body is too large' });
+  }
+  // Other malformed requests, such as a broken URL or an unsupported encoding.
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: 'Invalid request' });
   }
   await reportError('Unhandled error', err);
   res.status(500).json({ error: 'Internal server error' });
