@@ -1,7 +1,7 @@
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 
-export const LEGAL_LAST_UPDATED = 'December 15, 2026';
+export const LEGAL_LAST_UPDATED = 'January 1, 2027';
 
 export const LegalSection = ({ title, children }) => (
   <section className="space-y-3">

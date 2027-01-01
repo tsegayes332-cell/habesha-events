@@ -38,7 +38,8 @@ const PrivacyPolicy = () => (
         <li>
           <strong>Usage information:</strong> anonymous statistics about which pages are visited, collected without
           cookies by Vercel Web Analytics. Like most websites, our servers also briefly process your IP address to
-          deliver pages, keep security logs and stop abuse, such as too many requests from one address.
+          deliver pages, keep security logs and stop abuse, such as too many requests from one address. For unpaid
+          ticket orders and request limits we keep a scrambled code made from it, not the address itself.
         </li>
         <li>
           <strong>On your device:</strong> the site remembers your language choice in your browser&rsquo;s storage. We do

@@ -41,7 +41,9 @@ npm install
 - Set `JWT_SECRET` for authentication.
 - Set `CHAPA_SECRET_KEY`, `SERVER_URL` and `FRONTEND_URL` for ticket payments, and `EMAIL_USER` / `EMAIL_PASS` (a Gmail app password) for email. Without them the site still works, but sends no email: no tickets to buyers, no updates to organizers, no password resets, and newsletter signups skip the confirmation email. `SUPPORT_EMAIL` (server) and `VITE_SUPPORT_EMAIL` (client) set the help address shown to customers; the server defaults to `EMAIL_USER`.
 - Optional error tracking: create a free project at sentry.io and set its DSN as `SENTRY_DSN` (server) and `VITE_SENTRY_DSN` (client). Without them nothing is loaded or sent.
-- To create the first admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before seeding. Without them no admin is created. Later admins can sign up at `/admin/signup` with `ADMIN_INVITE_CODE`.
+- To create the first admin account, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before seeding. Without them no admin is created. Alternatively, sign up at `/admin/signup` with `ADMIN_INVITE_CODE`, which only works while there are no admins. Invite later admins from the dashboard's Team tab.
+- Set `CLOUDINARY_CLOUD_NAME` so that only images from your own Cloudinary account are accepted.
+- Set `CRON_SECRET` (a long random text) on Vercel. A daily job then rechecks unpaid orders with Chapa and retries failed ticket emails. Elsewhere the server does this itself every 10 minutes.
 
 #### Database Migration & Seeding
 ```bash
@@ -87,7 +89,9 @@ npm run dev
 
 ### Admin Endpoints (Requires JWT)
 - `POST /api/admin/login`: Authenticate admin and return JWT.
-- `POST /api/admin/signup`: Create an admin (requires `ADMIN_INVITE_CODE`).
+- `POST /api/admin/signup`: Create an admin (requires a one-time invite, or `ADMIN_INVITE_CODE` for the first admin).
+- `GET /api/admin/team`, `DELETE /api/admin/team/:id`: List and remove admins.
+- `POST /api/admin/team/invites`: Create a one-time signup link (valid 3 days).
 - `POST /api/admin/forgot-password`: Email a password reset link (valid 30 minutes, works once).
 - `POST /api/admin/reset-password`: `{ token, password }`; also logs the admin out on every device.
 - `GET /api/admin/events/pending`: Fetch all events awaiting review.
@@ -96,6 +100,10 @@ npm run dev
 - `PUT /api/admin/events/:id/reject`: Set event status to "rejected" and email the organizer.
 - `PUT /api/admin/events/:id`: Update event details.
 - `DELETE /api/admin/events/:id`: Permanently delete an event (refused if it has paid tickets).
+- `GET /api/admin/tickets`: List orders (search, status, event_id, page).
+- `POST /api/admin/tickets/reconcile`: Recheck unpaid orders with Chapa and retry failed ticket emails.
+- `POST /api/admin/tickets/:code/resend-email`: Email a ticket again, optionally to a corrected `{ email }`.
+- `POST /api/admin/tickets/:code/refund`: Cancel a ticket after refunding it in the Chapa dashboard. Moves no money.
 - `GET /api/admin/tickets/:code`: Look up a ticket at the door.
 - `POST /api/admin/tickets/:code/check-in`: Check a paid ticket in (once).
 - `GET /api/admin/subscribers`: List newsletter subscribers, each with a signed `unsubscribe_url` to include in newsletters.

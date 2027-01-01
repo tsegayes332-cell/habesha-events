@@ -20,10 +20,11 @@ const bcrypt = require('bcryptjs');
 const { nanoid } = require('nanoid');
 const nodemailer = require('nodemailer');
 const { Chapa } = require('chapa-nodejs');
+const { DbRateLimitStore, hitCounter, deleteExpiredCounters } = require('./rateLimitStore');
 
 // Values pasted into a hosting dashboard often pick up stray spaces or a trailing slash,
 // which silently break payment return links, email links and the sitemap.
-for (const key of ['SERVER_URL', 'FRONTEND_URL', 'CHAPA_SECRET_KEY', 'EMAIL_USER', 'EMAIL_PASS', 'ADMIN_INVITE_CODE', 'SUPPORT_EMAIL']) {
+for (const key of ['SERVER_URL', 'FRONTEND_URL', 'CHAPA_SECRET_KEY', 'EMAIL_USER', 'EMAIL_PASS', 'ADMIN_INVITE_CODE', 'SUPPORT_EMAIL', 'CLOUDINARY_CLOUD_NAME', 'CRON_SECRET']) {
   if (typeof process.env[key] === 'string') process.env[key] = process.env[key].trim();
 }
 for (const key of ['SERVER_URL', 'FRONTEND_URL']) {
@@ -46,7 +47,7 @@ for (const key of ['CHAPA_SECRET_KEY', 'SERVER_URL', 'FRONTEND_URL']) {
   }
 }
 
-const chapa = new Chapa({ secretKey: process.env.CHAPA_SECRET_KEY });
+const chapa = new Chapa({ secretKey: process.env.CHAPA_SECRET_KEY, timeout: 15000 });
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const CATEGORIES = ['Music', 'Tech', 'Sports', 'Culture', 'Food', 'Business', 'Art', 'Education'];
@@ -64,6 +65,15 @@ const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // How long an unpaid checkout holds its seats before they are offered to other buyers.
 const TICKET_HOLD_MS = 30 * 60 * 1000;
+const MAX_TICKETS_PER_ORDER = 10;
+// Seats one network address can hold in unpaid checkouts for one event. Generous, because
+// many mobile customers share an address, but it stops one person blocking a whole event.
+const MAX_HELD_SEATS_PER_CLIENT = 30;
+const INVITE_TTL_MS = 3 * DAY_MS;
+// Gmail only sends a few hundred emails a day. Emails that anyone can trigger are capped so
+// they can't use up the allowance that ticket emails need.
+const PUBLIC_EMAILS_PER_ADDRESS = 5;
+const PUBLIC_EMAILS_PER_DAY = Number(process.env.PUBLIC_EMAILS_PER_DAY) || 150;
 const TICKET_CODE_RE = /^HE-[A-Z0-9_-]{10}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -78,12 +88,33 @@ const parseTrustProxy = (value) => {
   if (value === 'false') return false;
   return value;
 };
+app.disable('x-powered-by');
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS || 'http://localhost:5173,http://localhost:5000')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
+// The site's own address always works, with and without "www".
+try {
+  const { protocol, host } = new URL(process.env.FRONTEND_URL);
+  const bareHost = host.replace(/^www\./, '');
+  allowedOrigins.add(`${protocol}//${bareHost}`).add(`${protocol}//www.${bareHost}`);
+} catch {
+  // FRONTEND_URL is missing or not a full address; only CORS_ORIGINS applies.
+}
+
+// Browsers send an Origin header even when a page posts to its own host (for example when
+// Vercel serves both the site and the API, including preview deployments).
+const isSameHost = (origin, req) => {
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+};
 
 class HttpError extends Error {
   constructor(message, status = 400) {
@@ -92,16 +123,26 @@ class HttpError extends Error {
   }
 }
 
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=31536000',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+  });
+  if (/^\/api\/(admin|tickets)\//.test(req.path)) res.set('Cache-Control', 'no-store');
+  next();
+});
+
 app.use(
-  cors({
-    origin(origin, callback) {
-      // Allow same-origin / server-to-server (Chapa callbacks send no Origin header)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new HttpError('Origin not allowed', 403));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    const { origin } = req.headers;
+    // Server-to-server calls (such as Chapa's) send no Origin header
+    if (!origin || allowedOrigins.has(origin) || isSameHost(origin, req)) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    return callback(new HttpError('Origin not allowed', 403));
   })
 );
 
@@ -112,8 +153,10 @@ app.use((req, res, next) => {
 });
 
 // ── Rate limiting ────────────────────────────────────────────────────────────
-const limiter = (max, error) =>
+// With a name, the count is shared by all server instances through the database.
+const limiter = (max, error, name) =>
   rateLimit({
+    ...(name ? { store: new DbRateLimitStore(prisma, name) } : {}),
     windowMs: 15 * 60 * 1000,
     max,
     standardHeaders: true,
@@ -122,8 +165,10 @@ const limiter = (max, error) =>
   });
 
 const apiLimiter = limiter(300, 'Too many requests, please try again later.');
-const authLimiter = limiter(20, 'Too many attempts, please try again later.');
-const submitLimiter = limiter(30, 'Too many requests, please try again later.');
+const authLimiter = limiter(20, 'Too many attempts, please try again later.', 'auth');
+const submitLimiter = limiter(30, 'Too many requests, please try again later.', 'submit');
+// Higher, because many mobile customers can share one address; seat holds have their own limits.
+const purchaseLimiter = limiter(60, 'Too many requests, please try again later.', 'purchase');
 
 app.use('/api/', apiLimiter);
 app.use('/api/admin/login', authLimiter);
@@ -131,14 +176,15 @@ app.use('/api/admin/signup', authLimiter);
 app.use('/api/admin/forgot-password', authLimiter);
 app.use('/api/admin/reset-password', authLimiter);
 app.use('/api/events/submit', submitLimiter);
-app.use('/api/tickets/purchase', submitLimiter);
+app.use('/api/tickets/purchase', purchaseLimiter);
 app.use('/api/newsletter', submitLimiter);
 
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ limit: '100kb', extended: false }));
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-const asString = (value) => (typeof value === 'string' ? value.trim() : '');
+// PostgreSQL can't store null characters, so they are dropped.
+const asString = (value) => (typeof value === 'string' ? value.replaceAll('\0', '').trim() : '');
 
 const parseId = (value) => {
   const id = Number(value);
@@ -159,6 +205,20 @@ const isHttpUrl = (value) => {
   } catch {
     return false;
   }
+};
+
+// Event images must come from our own Cloudinary account, so nobody can swap a picture after
+// it was approved or track visitors with it.
+const isAllowedImageUrl = (value) => {
+  if (!isHttpUrl(value)) return false;
+  const url = new URL(value);
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+  return (
+    url.protocol === 'https:' &&
+    url.host === 'res.cloudinary.com' &&
+    !url.username &&
+    (!cloud || url.pathname.startsWith(`/${cloud}/`))
+  );
 };
 
 const safeEqual = (a, b) => {
@@ -184,6 +244,15 @@ const startOfTodayEAT = () => {
   return new Date(
     Date.UTC(nowEat.getUTCFullYear(), nowEat.getUTCMonth(), nowEat.getUTCDate()) - EAT_OFFSET_MS
   );
+};
+
+// The same day next month, or that month's last day when it is shorter (Jan 31 -> Feb 28).
+const oneMonthAfterTodayEAT = () => {
+  const nowEat = new Date(Date.now() + EAT_OFFSET_MS);
+  const year = nowEat.getUTCFullYear();
+  const month = nowEat.getUTCMonth() + 1;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(nowEat.getUTCDate(), lastDay)) - EAT_OFFSET_MS);
 };
 
 const formatEAT = (date) =>
@@ -229,11 +298,15 @@ const toAdminTicket = (ticket) => ({
   buyer_phone: ticket.buyer_phone,
   created_at: ticket.created_at,
   checked_in_at: ticket.checked_in_at,
+  paid_at: ticket.paid_at,
+  refunded_at: ticket.refunded_at,
+  email_sent_at: ticket.email_sent_at,
 });
 
 const firstError = (errors) => Object.values(errors)[0];
 
-function validateEventInput(input) {
+// currentImageUrl: an image the event already has, which stays valid when other fields are edited.
+function validateEventInput(input, { currentImageUrl = null } = {}) {
   const errors = {};
 
   const text = (key, label, max, { required = true } = {}) => {
@@ -273,6 +346,9 @@ function validateEventInput(input) {
     city: asString(input.city),
   };
 
+  if (data.image_url && data.image_url !== currentImageUrl && !isAllowedImageUrl(data.image_url)) {
+    errors.image_url = 'Add the image with the upload button';
+  }
   if (!CATEGORIES.includes(data.category)) errors.category = 'Choose a valid category';
   if (!CITIES.includes(data.city)) errors.city = 'Choose a valid city';
   if (data.organizer_email && !EMAIL_RE.test(data.organizer_email)) {
@@ -345,7 +421,18 @@ const getBearerToken = (req) => {
 const passwordFingerprint = (hash) => crypto.createHash('sha256').update(hash).digest('base64url').slice(0, 16);
 
 const signAdminToken = (admin) =>
-  jwt.sign({ id: admin.id, email: admin.email, pwv: passwordFingerprint(admin.password) }, JWT_SECRET, { expiresIn: '7d' });
+  jwt.sign({ id: admin.id, email: admin.email, pwv: passwordFingerprint(admin.password) }, JWT_SECRET, { expiresIn: '12h' });
+
+// Emails are matched whatever their capitals. An exact match wins, for older accounts that
+// might differ only by capitals.
+const findAdminByEmail = async (email) =>
+  (await prisma.admin.findUnique({ where: { email } })) ||
+  prisma.admin.findFirst({ where: { email: { equals: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } } });
+
+// Compared against when no account matches, so response times don't reveal which emails exist.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
+
+const hashInvite = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 const findTokenAdmin = async (token) => {
   let payload;
@@ -454,6 +541,45 @@ async function sendEmail({ to, subject, html, label }) {
   }
 }
 
+// Whether an email that any visitor can trigger may be sent:
+// 'ok', 'address_limit' (this address got enough of them) or 'daily_limit' (the site did).
+async function publicEmailAllowance(email, { countDaily = true } = {}) {
+  const address = await hitCounter(prisma, `email:${email.toLowerCase()}`, DAY_MS);
+  if (address.totalHits > PUBLIC_EMAILS_PER_ADDRESS) return 'address_limit';
+  if (countDaily) {
+    const daily = await hitCounter(prisma, 'email-total', DAY_MS);
+    if (daily.totalHits > PUBLIC_EMAILS_PER_DAY) return 'daily_limit';
+  }
+  return 'ok';
+}
+
+// Sends the email that belongs to the ticket's status and records the result, so that failed
+// ones can be retried. Counting the attempt first stops two processes sending the same email.
+async function deliverTicketEmail(ticket) {
+  if (!getMailTransporter()) return false;
+  const { count } = await prisma.ticket.updateMany({
+    where: { id: ticket.id, status: ticket.status, email_attempts: ticket.email_attempts },
+    data: { email_attempts: { increment: 1 } },
+  });
+  if (count === 0) return false;
+  const sent = await (ticket.status === 'refund_due' ? sendRefundDueEmail(ticket) : sendTicketEmail(ticket));
+  if (sent) await prisma.ticket.update({ where: { id: ticket.id }, data: { email_sent_at: new Date() } });
+  return sent;
+}
+
+function sendRefundDueEmail(ticket) {
+  return sendEmail({
+    to: ticket.buyer_email,
+    subject: `We owe you a refund: ${ticket.event.title}`,
+    label: `refund due ${ticket.ticket_code}`,
+    html: emailLayout(`
+      <p>Hello <strong>${escapeHtml(ticket.buyer_name)}</strong>,</p>
+      <p>We received your payment of ETB ${ticket.total_price} for <strong>${escapeHtml(ticket.event.title)}</strong>, but it arrived after the tickets were no longer available, so we couldn't confirm your ticket.</p>
+      <p>We will refund the full amount to your original payment method within 14 days. Your reference is <strong>${escapeHtml(ticket.ticket_code)}</strong>.</p>
+    `),
+  });
+}
+
 function sendTicketEmail(ticket) {
   const { event } = ticket;
   return sendEmail({
@@ -496,6 +622,14 @@ const ORGANIZER_EMAILS = {
       `,
     };
   },
+  hidden: (event) => ({
+    subject: `Your event is no longer listed: ${event.title}`,
+    body: `
+      <p>Hello <strong>${escapeHtml(event.organizer_name)}</strong>,</p>
+      <p><strong>${escapeHtml(event.title)}</strong> has been taken off Habesha Events, and its tickets are no longer on sale.</p>
+      <p>If you have questions, contact us at <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>
+    `,
+  }),
   rejected: (event) => ({
     subject: `Update on your event: ${event.title}`,
     body: `
@@ -526,23 +660,41 @@ const unsubscribeUrl = (email) =>
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
-// Asks Chapa whether the ticket's transaction was paid and, if it was, marks the
-// ticket paid exactly once. Safe to call repeatedly and concurrently (from the
-// Chapa callback, the success page and the admin lookup).
+// Chapa's answers that mean "not paid" or "never heard of it". Anything else (timeouts, rate
+// limits, a wrong key, server errors) tells us nothing about the payment.
+const CHAPA_UNPAID_STATUSES = [400, 404, 422];
+
+// Seats taken by unpaid checkouts that are still within their hold.
+const heldSeats = async (tx, where) => {
+  const held = await tx.ticket.aggregate({
+    _sum: { quantity: true },
+    where: { ...where, status: 'pending', hold_expires_at: { gt: new Date() } },
+  });
+  return held._sum.quantity || 0;
+};
+
+// Asks Chapa whether the ticket's transaction was paid and, if it was, records it
+// exactly once. Safe to call repeatedly and concurrently (from the Chapa callback,
+// the success page, the admin lookup and the reconcile job). The result has
+// verification_unavailable: true when Chapa couldn't give an answer.
 async function confirmTicketPayment(ticketCode) {
   const ticket = await prisma.ticket.findUnique({
     where: { ticket_code: ticketCode },
     include: { event: true },
   });
-  if (!ticket || ticket.status === 'paid' || ticket.status === 'failed') return ticket;
+  if (!ticket || ticket.status !== 'pending') return ticket;
 
   let verification;
   try {
     verification = await chapa.verify({ tx_ref: ticketCode });
   } catch (err) {
-    // Chapa answers unpaid or unknown transactions with an error status.
-    console.log(`Payment not confirmed for ${ticketCode}: ${err.message}`);
-    return ticket;
+    if (CHAPA_UNPAID_STATUSES.includes(err?.status)) {
+      console.log(`Payment not confirmed for ${ticketCode}: ${err.message}`);
+      return ticket;
+    }
+    // Only the message: the error object can hold the Chapa secret key.
+    await reportError('Chapa verify unavailable', new Error(err?.message || 'Chapa verify failed'));
+    return { ...ticket, verification_unavailable: true };
   }
 
   // verification.status only says the API call worked; data.status is the payment.
@@ -564,21 +716,97 @@ async function confirmTicketPayment(ticketCode) {
     return ticket;
   }
 
-  const newlyPaid = await prisma.$transaction(async (tx) => {
-    const { count } = await tx.ticket.updateMany({
-      where: { id: ticket.id, status: { not: 'paid' } },
-      data: { status: 'paid' },
+  const newlyRecorded = await prisma.$transaction(async (tx) => {
+    // The same lock as purchases, so seats are counted one payment at a time.
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${ticket.event_id} FOR UPDATE`;
+    const current = await tx.ticket.findUnique({ where: { id: ticket.id }, include: { event: true } });
+    if (!current || current.status !== 'pending') return false;
+
+    // A checkout within its hold has its seats reserved. A later payment only gets seats
+    // that are still free; otherwise, or if the event was taken down, the buyer is owed a refund.
+    const { event } = current;
+    let hasSeats = event.status === 'approved';
+    if (hasSeats && event.ticket_capacity && !(current.hold_expires_at > new Date())) {
+      const held = await heldSeats(tx, { event_id: event.id });
+      hasSeats = event.ticket_capacity - event.tickets_sold - held >= current.quantity;
+    }
+
+    await tx.ticket.update({
+      where: { id: ticket.id },
+      data: { status: hasSeats ? 'paid' : 'refund_due', paid_at: new Date(), client_key: null },
     });
-    if (count === 0) return false;
-    await tx.event.update({
-      where: { id: ticket.event_id },
-      data: { tickets_sold: { increment: ticket.quantity } },
-    });
+    if (hasSeats) {
+      await tx.event.update({
+        where: { id: event.id },
+        data: { tickets_sold: { increment: current.quantity } },
+      });
+    }
     return true;
   });
 
-  if (newlyPaid) await sendTicketEmail(ticket);
-  return { ...ticket, status: 'paid' };
+  const updated = await prisma.ticket.findUnique({ where: { id: ticket.id }, include: { event: true } });
+  if (!newlyRecorded || !updated) return updated;
+
+  await deliverTicketEmail(updated);
+  if (updated.status === 'refund_due') {
+    await reportError('Refund needed', new Error(`Ticket ${ticketCode} was paid after the tickets were no longer available`));
+    await sendEmail({
+      to: SUPPORT_EMAIL,
+      subject: `Refund needed: ${ticketCode}`,
+      label: `refund alert ${ticketCode}`,
+      html: emailLayout(`
+        <p>Ticket <strong>${escapeHtml(ticketCode)}</strong> (ETB ${updated.total_price}) for <strong>${escapeHtml(updated.event.title)}</strong> was paid after the tickets were no longer available.</p>
+        <p>Refund it in your Chapa dashboard, then mark it refunded under Tickets in the admin dashboard.</p>
+      `),
+    });
+  }
+  return updated;
+}
+
+// Catches what was missed: payments whose confirmation never reached us, and ticket emails
+// that failed to send. Works through the least recently checked orders first.
+async function reconcileTickets() {
+  const startedAt = Date.now();
+  const hasTime = () => Date.now() - startedAt < 20000;
+  const fiveMinutesAgo = new Date(startedAt - 5 * 60 * 1000);
+  const threeDaysAgo = new Date(startedAt - 3 * DAY_MS);
+  const result = { checked: 0, confirmed: 0, unavailable: 0, emails_sent: 0 };
+
+  const pending = await prisma.ticket.findMany({
+    where: { status: 'pending', created_at: { gt: threeDaysAgo, lt: fiveMinutesAgo } },
+    orderBy: [{ last_checked_at: { sort: 'asc', nulls: 'first' } }, { created_at: 'asc' }],
+    take: 40,
+    select: { id: true, ticket_code: true },
+  });
+  for (let i = 0; i < pending.length && hasTime(); i += 5) {
+    await Promise.all(pending.slice(i, i + 5).map(async ({ id, ticket_code }) => {
+      const ticket = await confirmTicketPayment(ticket_code);
+      await prisma.ticket.updateMany({ where: { id }, data: { last_checked_at: new Date() } });
+      result.checked += 1;
+      if (ticket?.verification_unavailable) result.unavailable += 1;
+      else if (ticket && ticket.status !== 'pending') result.confirmed += 1;
+    }));
+    if (result.unavailable > 0) break; // Chapa is down: try again next time
+  }
+
+  const unsent = await prisma.ticket.findMany({
+    where: {
+      status: { in: ['paid', 'refund_due'] },
+      email_sent_at: null,
+      email_attempts: { lt: 5 },
+      paid_at: { gt: threeDaysAgo, lt: fiveMinutesAgo },
+    },
+    orderBy: { email_attempts: 'asc' },
+    take: 20,
+    include: { event: true },
+  });
+  for (const ticket of unsent) {
+    if (!hasTime()) break;
+    if (await deliverTicketEmail(ticket)) result.emails_sent += 1;
+  }
+
+  await deleteExpiredCounters(prisma);
+  return result;
 }
 
 // ── Root ─────────────────────────────────────────────────────────────────────
@@ -606,9 +834,11 @@ app.post('/api/tickets/purchase', async (req, res) => {
   if (buyerEmail.length > 254 || !EMAIL_RE.test(buyerEmail)) {
     return res.status(400).json({ error: 'Enter a valid email address' });
   }
-  if (!eventId || !Number.isInteger(qty) || qty < 1 || qty > 10) {
+  if (!eventId || !Number.isInteger(qty) || qty < 1 || qty > MAX_TICKETS_PER_ORDER) {
     return res.status(400).json({ error: 'Invalid event or quantity' });
   }
+
+  const clientKey = crypto.createHmac('sha256', JWT_SECRET).update(`client:${req.ip}`).digest('hex').slice(0, 32);
 
   try {
     const ticket = await prisma.$transaction(async (tx) => {
@@ -628,16 +858,22 @@ app.post('/api/tickets/purchase', async (req, res) => {
       }
 
       if (event.ticket_capacity) {
-        // Seats in recent unpaid checkouts are held so they can't be sold twice.
-        const held = await tx.ticket.aggregate({
-          _sum: { quantity: true },
-          where: {
-            event_id: event.id,
-            status: 'pending',
-            created_at: { gt: new Date(Date.now() - TICKET_HOLD_MS) },
-          },
+        const sameBuyer = { event_id: event.id, buyer_email: { equals: buyerEmail.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } };
+        // Starting again replaces this buyer's earlier unpaid checkout. If that one is paid
+        // after all, it still gets its seats as long as some are left.
+        await tx.ticket.updateMany({
+          where: { ...sameBuyer, client_key: clientKey, status: 'pending', hold_expires_at: { gt: new Date() } },
+          data: { hold_expires_at: new Date() },
         });
-        const available = event.ticket_capacity - event.tickets_sold - (held._sum.quantity || 0);
+        const heldByBuyer = await heldSeats(tx, sameBuyer);
+        const heldByClient = await heldSeats(tx, { event_id: event.id, client_key: clientKey });
+        if (heldByBuyer + qty > MAX_TICKETS_PER_ORDER || heldByClient + qty > MAX_HELD_SEATS_PER_CLIENT) {
+          throw new HttpError('Too many unpaid checkouts for this event. Finish paying, or try again in 30 minutes.', 429);
+        }
+
+        // Seats in recent unpaid checkouts are held so they can't be sold twice.
+        const held = await heldSeats(tx, { event_id: event.id });
+        const available = event.ticket_capacity - event.tickets_sold - held;
         if (available < qty) {
           if (event.tickets_sold >= event.ticket_capacity) {
             throw new HttpError('Tickets are sold out', 409);
@@ -664,6 +900,8 @@ app.post('/api/tickets/purchase', async (req, res) => {
           ticket_code: ticketCode,
           status: 'pending',
           tx_ref: ticketCode,
+          hold_expires_at: new Date(Date.now() + TICKET_HOLD_MS),
+          client_key: clientKey,
         },
         include: { event: { select: { title: true } } },
       });
@@ -723,7 +961,11 @@ const handleChapaCallback = async (req, res) => {
     if (!ticket) {
       return res.status(404).send('Unknown transaction');
     }
-    return res.status(200).send(ticket.status === 'paid' ? 'Verified' : 'Not paid');
+    if (ticket.verification_unavailable) {
+      // An error status, so that Chapa sends the notification again later.
+      return res.status(503).send('Could not verify the payment yet');
+    }
+    return res.status(200).send(ticket.status === 'pending' || ticket.status === 'failed' ? 'Not paid' : 'Verified');
   } catch (error) {
     await reportError('Verification error', error);
     res.status(500).send('Internal server error');
@@ -768,7 +1010,9 @@ app.post('/api/events/submit', async (req, res) => {
     const event = await prisma.event.create({
       data: { ...data, status: 'pending' },
     });
-    await sendOrganizerEmail(event, 'received');
+    if (getMailTransporter() && (await publicEmailAllowance(event.organizer_email)) === 'ok') {
+      await sendOrganizerEmail(event, 'received');
+    }
     res.status(201).json(event);
   } catch (error) {
     await reportError('Error submitting event', error);
@@ -823,14 +1067,16 @@ app.get('/api/events/filter', async (req, res) => {
     } else if (dateRange === 'this_week') {
       rangeEnd = new Date(todayStart.getTime() + 7 * DAY_MS);
     } else if (dateRange === 'this_month') {
-      rangeEnd = new Date(todayStart);
-      rangeEnd.setUTCMonth(rangeEnd.getUTCMonth() + 1);
+      rangeEnd = oneMonthAfterTodayEAT();
     }
     if (rangeEnd) {
-      where.start_date = { gte: todayStart, lt: rangeEnd };
+      // Any event taking place in the range, including ones that started earlier and are still on.
+      where.start_date = { lt: rangeEnd };
+      if (includePast) where.end_date = { gte: todayStart };
     }
 
-    const orderBy = sort === 'newest' ? { created_at: 'desc' } : { start_date: 'asc' };
+    // The id settles ties, so no event repeats or goes missing between pages.
+    const orderBy = sort === 'newest' ? [{ created_at: 'desc' }, { id: 'desc' }] : [{ start_date: 'asc' }, { id: 'asc' }];
 
     const [events, total] = await Promise.all([
       prisma.event.findMany({ where, orderBy, skip, take }),
@@ -897,7 +1143,11 @@ app.post('/api/newsletter', async (req, res) => {
       return res.status(201).json({ status: 'subscribed', message: 'Subscribed' });
     }
     const existing = await prisma.subscriber.findUnique({ where: { email } });
-    if (!existing) {
+    const allowance = existing ? 'address_limit' : await publicEmailAllowance(email);
+    if (allowance === 'daily_limit') {
+      return res.status(503).json({ error: "We can't send the confirmation email right now. Please try again tomorrow." });
+    }
+    if (allowance === 'ok') {
       await sendEmail({
         to: email,
         subject: 'Confirm your Habesha Events newsletter subscription',
@@ -956,7 +1206,7 @@ app.post('/api/newsletter/unsubscribe', async (req, res) => {
       return res.status(503).json({ error: `We can't send email right now. Contact ${SUPPORT_EMAIL} to unsubscribe.` });
     }
     const subscriber = await prisma.subscriber.findUnique({ where: { email } });
-    if (subscriber) {
+    if (subscriber && (await publicEmailAllowance(email, { countDaily: false })) === 'ok') {
       await sendEmail({
         to: email,
         subject: 'Unsubscribe from Habesha Events',
@@ -985,8 +1235,9 @@ app.post('/api/admin/login', async (req, res) => {
   }
 
   try {
-    const admin = await prisma.admin.findUnique({ where: { email } });
-    if (!admin || !(await bcrypt.compare(password, admin.password))) {
+    const admin = await findAdminByEmail(email);
+    const passwordMatches = await bcrypt.compare(password, admin?.password || DUMMY_HASH);
+    if (!admin || !passwordMatches) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
@@ -998,18 +1249,12 @@ app.post('/api/admin/login', async (req, res) => {
   }
 });
 
+// New admins need a one-time invite created in the dashboard. ADMIN_INVITE_CODE only works
+// while there are no admins at all, to create the first one.
 app.post('/api/admin/signup', async (req, res) => {
-  const email = asString(req.body?.email);
+  const email = asString(req.body?.email).toLowerCase();
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const inviteCode = asString(req.body?.invite_code);
-
-  if (!process.env.ADMIN_INVITE_CODE) {
-    return res.status(503).json({ error: 'Admin signup is disabled. Set ADMIN_INVITE_CODE to enable it.' });
-  }
-
-  if (!inviteCode || !safeEqual(inviteCode, process.env.ADMIN_INVITE_CODE)) {
-    return res.status(403).json({ error: 'Invalid admin invite code' });
-  }
 
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
     return res.status(400).json({ error: 'Enter a valid email address' });
@@ -1019,18 +1264,32 @@ app.post('/api/admin/signup', async (req, res) => {
   }
 
   try {
-    const existingAdmin = await prisma.admin.findUnique({ where: { email } });
-    if (existingAdmin) {
-      return res.status(400).json({ error: 'Admin with this email already exists' });
-    }
-
-    const admin = await prisma.admin.create({
-      data: { email, password: await bcrypt.hash(password, 10) },
+    const passwordHash = await bcrypt.hash(password, 10);
+    const admin = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.adminInvite.updateMany({
+        where: { token_hash: hashInvite(inviteCode), used_at: null, expires_at: { gt: new Date() } },
+        data: { used_at: new Date() },
+      });
+      if (count === 0) {
+        const setupCode = process.env.ADMIN_INVITE_CODE;
+        const isFirstAdmin =
+          setupCode && inviteCode && safeEqual(inviteCode, setupCode) && (await tx.admin.count()) === 0;
+        if (!isFirstAdmin) throw new HttpError('This invite is invalid, expired or already used', 403);
+      }
+      // Any error from here on undoes the transaction, so the invite stays usable.
+      const existing = await tx.admin.findFirst({
+        where: { email: { equals: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } },
+      });
+      if (existing) throw new HttpError('Admin with this email already exists', 400);
+      return tx.admin.create({ data: { email, password: passwordHash } });
     });
 
     const token = signAdminToken(admin);
     res.status(201).json({ token });
   } catch (error) {
+    if (error instanceof HttpError) {
+      return res.status(error.status).json({ error: error.message });
+    }
     await reportError('Signup error', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1046,8 +1305,8 @@ app.post('/api/admin/forgot-password', async (req, res) => {
     return res.status(503).json({ error: `Password reset by email isn't set up yet. Contact ${SUPPORT_EMAIL}.` });
   }
   try {
-    const admin = await prisma.admin.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
-    if (admin) {
+    const admin = await findAdminByEmail(email);
+    if (admin && (await hitCounter(prisma, `reset:${admin.id}`, 60 * 60 * 1000)).totalHits <= 5) {
       const link = `${frontendUrl()}/admin/reset-password?token=${encodeURIComponent(signResetToken(admin))}`;
       await sendEmail({
         to: admin.email,
@@ -1134,7 +1393,7 @@ const setEventStatus = (status) => async (req, res) => {
     }
     const event = await prisma.event.update({ where: { id }, data: { status } });
     if (existing.status !== status) {
-      await sendOrganizerEmail(event, status);
+      await sendOrganizerEmail(event, existing.status === 'approved' ? 'hidden' : status);
     }
     res.json(event);
   } catch (error) {
@@ -1170,14 +1429,30 @@ app.put('/api/admin/events/:id', authenticateToken, async (req, res) => {
     const merged = { ...existing };
     for (const key of provided) merged[key] = body[key];
 
-    const { data, errors } = validateEventInput(merged);
+    const { data, errors } = validateEventInput(merged, { currentImageUrl: existing.image_url });
     if (Object.keys(errors).length > 0) {
       return res.status(400).json({ error: firstError(errors), fields: errors });
     }
 
-    const event = await prisma.event.update({ where: { id }, data });
+    const event = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${id} FOR UPDATE`;
+      const { tickets_sold: sold } = await tx.event.findUniqueOrThrow({ where: { id }, select: { tickets_sold: true } });
+      if (sold > 0 && data.is_free) {
+        throw new HttpError("Tickets have been sold, so this event can't be made free", 409);
+      }
+      if (data.ticket_capacity && data.ticket_capacity < sold) {
+        throw new HttpError(`Capacity can't be below the ${sold} ticket(s) already sold`, 409);
+      }
+      return tx.event.update({ where: { id }, data });
+    });
     res.json(event);
   } catch (error) {
+    if (error instanceof HttpError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    if (isNotFound(error)) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
     await reportError('Update event error', error);
     res.status(500).json({ error: 'Failed to update event' });
   }
@@ -1192,10 +1467,22 @@ app.delete('/api/admin/events/:id', authenticateToken, async (req, res) => {
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${id} FOR UPDATE`;
-      const paidOrders = await tx.ticket.count({ where: { event_id: id, status: 'paid' } });
+      const paidOrders = await tx.ticket.count({
+        where: { event_id: id, status: { in: ['paid', 'refund_due', 'refunded'] } },
+      });
       if (paidOrders > 0) {
         throw new HttpError(
-          `This event has ${paidOrders} paid ticket order(s), so it can't be deleted. Reject it instead to hide it from the site.`,
+          `This event has ${paidOrders} paid ticket order(s), so it can't be deleted. Hide it instead to take it off the site.`,
+          409
+        );
+      }
+      // Someone may still be on the payment page; deleting now would lose their payment.
+      const openCheckouts = await tx.ticket.count({
+        where: { event_id: id, status: 'pending', created_at: { gt: new Date(Date.now() - DAY_MS) } },
+      });
+      if (openCheckouts > 0) {
+        throw new HttpError(
+          'Someone started buying a ticket in the last 24 hours and could still pay. Hide the event now and delete it tomorrow.',
           409
         );
       }
@@ -1212,6 +1499,149 @@ app.delete('/api/admin/events/:id', authenticateToken, async (req, res) => {
     }
     await reportError('Delete event error', error);
     res.status(500).json({ error: 'Failed to delete event' });
+  }
+});
+
+// ── Admin: ticket sales ──────────────────────────────────────────────────────
+const TICKET_STATUSES = ['pending', 'paid', 'failed', 'refund_due', 'refunded'];
+
+// GET /api/admin/tickets - Orders, newest first. Filters: search, status, event_id, page
+app.get('/api/admin/tickets', authenticateToken, async (req, res) => {
+  const search = asString(req.query.search).slice(0, 100).replace(/[\\%_]/g, '\\$&');
+  const status = asString(req.query.status);
+  const eventId = parseId(req.query.event_id);
+  const page = Math.min(100000, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const take = 25;
+
+  const where = {};
+  if (TICKET_STATUSES.includes(status)) where.status = status;
+  if (eventId) where.event_id = eventId;
+  if (search) {
+    where.OR = ['ticket_code', 'buyer_name', 'buyer_email', 'buyer_phone'].map((field) => ({
+      [field]: { contains: search, mode: 'insensitive' },
+    }));
+  }
+
+  try {
+    const [tickets, total, paid] = await Promise.all([
+      prisma.ticket.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * take,
+        take,
+        include: { event: { select: ticketEventSelect } },
+      }),
+      prisma.ticket.count({ where }),
+      prisma.ticket.aggregate({ where: { AND: [where, { status: 'paid' }] }, _sum: { quantity: true, total_price: true } }),
+    ]);
+    res.json({
+      tickets: tickets.map(toAdminTicket),
+      total,
+      page,
+      totalPages: Math.ceil(total / take),
+      paid_quantity: paid._sum.quantity || 0,
+      paid_total: paid._sum.total_price || 0,
+    });
+  } catch (error) {
+    await reportError('Ticket list error', error);
+    res.status(500).json({ error: 'Failed to fetch tickets' });
+  }
+});
+
+// POST /api/admin/tickets/reconcile - Ask Chapa about unpaid orders and retry failed emails now
+app.post('/api/admin/tickets/reconcile', authenticateToken, async (req, res) => {
+  try {
+    res.json(await reconcileTickets());
+  } catch (error) {
+    await reportError('Reconcile error', error);
+    res.status(500).json({ error: 'Failed to recheck payments' });
+  }
+});
+
+// GET /api/cron/reconcile - The same, called on a schedule by Vercel Cron
+app.get('/api/cron/reconcile', async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  const token = getBearerToken(req);
+  if (!secret || !token || !safeEqual(token, secret)) {
+    return res.status(401).json({ error: 'Not allowed' });
+  }
+  try {
+    res.json(await reconcileTickets());
+  } catch (error) {
+    await reportError('Scheduled reconcile error', error);
+    res.status(500).json({ error: 'Failed to recheck payments' });
+  }
+});
+
+// POST /api/admin/tickets/:code/resend-email - { email? }: a new address replaces the buyer's
+app.post('/api/admin/tickets/:code/resend-email', authenticateToken, async (req, res) => {
+  const code = normalizeTicketCode(req.params.code);
+  const email = asString(req.body?.email);
+  if (email && (email.length > 254 || !EMAIL_RE.test(email))) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  if (!getMailTransporter()) {
+    return res.status(503).json({ error: "Email isn't set up on the server (EMAIL_USER / EMAIL_PASS)" });
+  }
+  try {
+    const existing = code && (await prisma.ticket.findUnique({ where: { ticket_code: code } }));
+    if (!existing) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+    if (existing.status !== 'paid') {
+      return res.status(409).json({ error: 'Only paid tickets can be emailed' });
+    }
+    const ticket = await prisma.ticket.update({
+      where: { id: existing.id },
+      data: { ...(email ? { buyer_email: email } : {}), email_sent_at: null, email_attempts: 0 },
+      include: { event: true },
+    });
+    if (!(await deliverTicketEmail(ticket))) {
+      return res.status(502).json({ error: 'The email could not be sent. Please try again.' });
+    }
+    res.json(toAdminTicket({ ...ticket, email_sent_at: new Date() }));
+  } catch (error) {
+    await reportError('Resend ticket error', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/admin/tickets/:code/refund - Record a refund made in the Chapa dashboard.
+// It moves no money: it cancels the ticket and puts its seats back on sale.
+app.post('/api/admin/tickets/:code/refund', authenticateToken, async (req, res) => {
+  const code = normalizeTicketCode(req.params.code);
+  try {
+    const found = code && (await prisma.ticket.findUnique({ where: { ticket_code: code } }));
+    if (!found) {
+      return res.status(404).json({ error: 'Ticket not found' });
+    }
+    await prisma.$transaction(async (tx) => {
+      const refund = (status) =>
+        tx.ticket.updateMany({ where: { id: found.id, status }, data: { status: 'refunded', refunded_at: new Date() } });
+      if ((await refund('paid')).count > 0) {
+        await tx.event.update({ where: { id: found.event_id }, data: { tickets_sold: { decrement: found.quantity } } });
+      } else if ((await refund('refund_due')).count === 0) {
+        throw new HttpError('Only paid tickets can be refunded', 409);
+      }
+    });
+    const ticket = await prisma.ticket.findUnique({ where: { id: found.id }, include: { event: true } });
+    await sendEmail({
+      to: ticket.buyer_email,
+      subject: `Your ticket was refunded: ${ticket.event.title}`,
+      label: `refunded ${ticket.ticket_code}`,
+      html: emailLayout(`
+        <p>Hello <strong>${escapeHtml(ticket.buyer_name)}</strong>,</p>
+        <p>Your payment of ETB ${ticket.total_price} for <strong>${escapeHtml(ticket.event.title)}</strong> has been refunded to your original payment method.</p>
+        <p>Ticket <strong>${escapeHtml(ticket.ticket_code)}</strong> is cancelled and can't be used to enter.</p>
+      `),
+    });
+    res.json(toAdminTicket(ticket));
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    await reportError('Refund error', error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -1244,11 +1674,14 @@ app.post('/api/admin/tickets/:code/check-in', authenticateToken, async (req, res
       return res.status(404).json({ error: 'Ticket not found' });
     }
     if (ticket.status !== 'paid') {
-      return res.status(409).json({ error: 'This ticket has not been paid for' });
+      const reason = ['refunded', 'refund_due'].includes(ticket.status)
+        ? "This ticket was refunded or is awaiting a refund, so it can't be used"
+        : 'This ticket has not been paid for';
+      return res.status(409).json({ error: reason });
     }
 
     const { count } = await prisma.ticket.updateMany({
-      where: { id: ticket.id, checked_in_at: null },
+      where: { id: ticket.id, status: 'paid', checked_in_at: null },
       data: { checked_in_at: new Date() },
     });
 
@@ -1257,6 +1690,9 @@ app.post('/api/admin/tickets/:code/check-in', authenticateToken, async (req, res
       include: { event: true },
     });
 
+    if (count === 0 && !updated.checked_in_at) {
+      return res.status(409).json({ error: 'This ticket is no longer valid', ticket: toAdminTicket(updated) });
+    }
     if (count === 0) {
       return res.status(409).json({
         error: `Already checked in at ${formatEAT(updated.checked_in_at)}`,
@@ -1267,6 +1703,55 @@ app.post('/api/admin/tickets/:code/check-in', authenticateToken, async (req, res
   } catch (error) {
     await reportError('Check-in error', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ── Admin: team ──────────────────────────────────────────────────────────────
+app.get('/api/admin/team', authenticateToken, async (req, res) => {
+  try {
+    const admins = await prisma.admin.findMany({ orderBy: { id: 'asc' }, select: { id: true, email: true } });
+    res.json(admins.map((admin) => ({ ...admin, is_you: admin.id === req.user.id })));
+  } catch (error) {
+    await reportError('Team error', error);
+    res.status(500).json({ error: 'Failed to fetch admins' });
+  }
+});
+
+// POST /api/admin/team/invites - Create a signup link that works once, within 3 days
+app.post('/api/admin/team/invites', authenticateToken, async (req, res) => {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+  try {
+    await prisma.adminInvite.create({
+      data: { token_hash: hashInvite(token), created_by: req.user.email, expires_at: expiresAt },
+    });
+    res.status(201).json({ invite_url: `${frontendUrl()}/admin/signup?invite=${token}`, expires_at: expiresAt });
+  } catch (error) {
+    await reportError('Invite error', error);
+    res.status(500).json({ error: 'Failed to create the invite' });
+  }
+});
+
+// DELETE /api/admin/team/:id - Remove another admin, which also logs them out everywhere
+app.delete('/api/admin/team/:id', authenticateToken, async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid admin id' });
+  }
+  if (id === req.user.id) {
+    return res.status(409).json({ error: "You can't remove your own account" });
+  }
+  try {
+    const removed = await prisma.admin.delete({ where: { id } });
+    // Invites they made would otherwise let them back in.
+    await prisma.adminInvite.deleteMany({ where: { created_by: removed.email, used_at: null } });
+    res.json({ message: 'Admin removed' });
+  } catch (error) {
+    if (isNotFound(error)) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+    await reportError('Remove admin error', error);
+    res.status(500).json({ error: 'Failed to remove admin' });
   }
 });
 
@@ -1359,6 +1844,10 @@ app.use(async (err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'Request body is too large' });
   }
+  // Other malformed requests, such as a broken URL or an unsupported encoding.
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: 'Invalid request' });
+  }
   await reportError('Unhandled error', err);
   res.status(500).json({ error: 'Internal server error' });
 });
@@ -1369,6 +1858,20 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
   });
+
+  // A long-running server rechecks payments itself; on Vercel the cron job in vercel.json does.
+  let reconciling = false;
+  setInterval(async () => {
+    if (reconciling) return;
+    reconciling = true;
+    try {
+      await reconcileTickets();
+    } catch (error) {
+      await reportError('Scheduled reconcile error', error);
+    } finally {
+      reconciling = false;
+    }
+  }, 10 * 60 * 1000).unref();
 }
 
 module.exports = app;

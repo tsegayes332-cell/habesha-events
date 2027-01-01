@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -161,8 +161,23 @@ const Browse = () => {
   const [page, setPage] = useState(1);
   const [fetchError, setFetchError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
-  const skipFirstSearch = useRef(true);
+  const urlSearch = searchParams.get('search') || '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+
+  // The URL also changes from outside this page's controls (Back, Forward, a menu link).
+  // Whenever it does, start again at page 1 and show its search text, unless that text
+  // came from the search box itself, where the visitor may still be typing.
+  const queryKey = searchParams.toString();
+  const [shownQuery, setShownQuery] = useState(queryKey);
+  const [syncedSearch, setSyncedSearch] = useState(urlSearch);
+  if (queryKey !== shownQuery) {
+    setShownQuery(queryKey);
+    setPage(1);
+    if (urlSearch !== syncedSearch) {
+      setSyncedSearch(urlSearch);
+      setSearchInput(urlSearch);
+    }
+  }
 
   const limit = 12;
 
@@ -210,21 +225,18 @@ const Browse = () => {
 
   // Debounce search input → URL (avoids an API call per keystroke)
   useEffect(() => {
-    if (skipFirstSearch.current) {
-      skipFirstSearch.current = false;
-      return undefined;
-    }
+    if (searchInput === urlSearch) return undefined;
     const timer = setTimeout(() => {
+      setSyncedSearch(searchInput);
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev);
         if (searchInput) next.set('search', searchInput);
         else next.delete('search');
         return next;
       });
-      setPage(1);
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchInput, setSearchParams]);
+  }, [searchInput, urlSearch, setSearchParams]);
 
   const sort = searchParams.get('sort') || 'soonest';
 
@@ -239,13 +251,11 @@ const Browse = () => {
       }
     });
 
-    setPage(1);
     setSearchParams(updated);
   };
 
   const clearFilters = () => {
     setSearchInput('');
-    setPage(1);
     setSearchParams({});
   };
 
